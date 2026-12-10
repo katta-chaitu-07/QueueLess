@@ -5,9 +5,20 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 
-public interface UserRepository extends JpaRepository<User,String>
-{
+public interface UserRepository extends JpaRepository<User, String> {
+
+    // Find user using email
     Optional<User> findByEmail(String email);
 
+    // Find user using college PIN
+    Optional<User> findByCollegePin(String collegePin);
+
+    // Find user using phone (contact-related functionality)
     Optional<User> findByPhone(String phone);
+
+    // Check duplicate college PIN
+    boolean existsByCollegePin(String collegePin);
+
+    // Check duplicate email
+    boolean existsByEmail(String email);
 }

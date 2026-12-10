@@ -1,7 +1,11 @@
+
 package com.queueless.backend.controller;
 
 import com.queueless.backend.dto.RegisterUserRequest;
 import com.queueless.backend.dto.UserResponse;
+import com.queueless.backend.dto.LoginRequest;
+import com.queueless.backend.dto.LoginResponse;
+
 import com.queueless.backend.entity.User;
 import com.queueless.backend.service.UserService;
 
@@ -22,7 +26,7 @@ public class UserController {
         this.userService = userService;
     }
 
-    // Student Registration API
+    // USER REGISTRATION API
     @PostMapping("/register")
     public ResponseEntity<UserResponse> registerUser(
             @Valid @RequestBody RegisterUserRequest request) {
@@ -44,5 +48,30 @@ public class UserController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
+    }
+
+    // USER LOGIN API
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> loginUser(
+            @Valid @RequestBody LoginRequest request) {
+
+        // 1. Authenticate user
+        User user = userService.loginUser(request);
+
+        // 2. Generate JWT token
+        String token = userService.generateToken(user);
+
+        // 3. Create login response containing JWT
+        LoginResponse response = new LoginResponse(
+                user.getCollegePin(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getRole(),
+                "Login successful",
+                token
+        );
+
+        // 4. Return HTTP 200 OK
+        return ResponseEntity.ok(response);
     }
 }
