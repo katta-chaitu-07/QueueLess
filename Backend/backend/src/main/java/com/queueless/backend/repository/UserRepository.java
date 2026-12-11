@@ -21,4 +21,7 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     // Check duplicate email
     boolean existsByEmail(String email);
+
+    // Check duplicate phone number
+    boolean existsByPhone(String phone);
 }

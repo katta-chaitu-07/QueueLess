@@ -9,6 +9,9 @@ import com.queueless.backend.dto.LoginResponse;
 import com.queueless.backend.entity.User;
 import com.queueless.backend.service.UserService;
 
+import org.springframework.security.core.Authentication;
+import java.util.Map;
+
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
@@ -74,4 +77,25 @@ public class UserController {
         // 4. Return HTTP 200 OK
         return ResponseEntity.ok(response);
     }
+
+
+
+    // GET CURRENT LOGGED-IN USER (PROTECTED API)
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> getCurrentUser(
+            Authentication authentication) {
+
+        User user = (User) authentication.getPrincipal();
+
+        Map<String, Object> response = Map.of(
+                "collegePin", user.getCollegePin(),
+                "fullName", user.getFullName(),
+                "email", user.getEmail(),
+                "phone", user.getPhone(),
+                "role", user.getRole()
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
 }
