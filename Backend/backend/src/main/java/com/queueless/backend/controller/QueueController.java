@@ -1,11 +1,15 @@
+
 package com.queueless.backend.controller;
 
+import com.queueless.backend.dto.CreateQueueRequest;
 import com.queueless.backend.entity.Queue;
 import com.queueless.backend.service.QueueService;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/queues")
@@ -17,30 +21,50 @@ public class QueueController {
         this.queueService = queueService;
     }
 
+    // Create a new queue
     @PostMapping
-    public Queue createQueue(@RequestBody Queue queue) {
-        return queueService.createQueue(queue);
+    public ResponseEntity<Queue> createQueue(
+            @RequestBody CreateQueueRequest request) {
+
+        Queue queue = queueService.createQueue(request);
+
+        return new ResponseEntity<>(queue, HttpStatus.CREATED);
     }
 
+    // Get all queues
     @GetMapping
-    public List<Queue> getAllQueues() {
-        return queueService.getAllQueues();
+    public ResponseEntity<List<Queue>> getAllQueues() {
+
+        return ResponseEntity.ok(queueService.getAllQueues());
     }
 
+    // Get queue by ID
     @GetMapping("/{id}")
-    public Optional<Queue> getQueueById(@PathVariable Long id) {
-        return queueService.getQueueById(id);
+    public ResponseEntity<Queue> getQueueById(
+            @PathVariable Long id) {
+
+        return queueService.getQueueById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 
+    // Get queues by department
     @GetMapping("/department/{departmentId}")
-    public List<Queue> getQueuesByDepartment(
+    public ResponseEntity<List<Queue>> getQueuesByDepartment(
             @PathVariable Long departmentId) {
-        return queueService.getQueuesByDepartment(departmentId);
+
+        return ResponseEntity.ok(
+                queueService.getQueuesByDepartment(departmentId)
+        );
     }
 
+    // Delete queue
     @DeleteMapping("/{id}")
-    public String deleteQueue(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteQueue(
+            @PathVariable Long id) {
+
         queueService.deleteQueue(id);
-        return "Queue deleted successfully";
+
+        return ResponseEntity.noContent().build();
     }
 }

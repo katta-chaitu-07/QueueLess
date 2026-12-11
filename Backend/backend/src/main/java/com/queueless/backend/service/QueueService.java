@@ -1,22 +1,49 @@
+
 package com.queueless.backend.service;
 
+import com.queueless.backend.dto.CreateQueueRequest;
+import com.queueless.backend.entity.Department;
 import com.queueless.backend.entity.Queue;
+import com.queueless.backend.repository.DepartmentRepository;
 import com.queueless.backend.repository.QueueRepository;
-import org.springframework.stereotype.Component;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
 
-@Component
+@Service
 public class QueueService {
 
     private final QueueRepository queueRepository;
+    private final DepartmentRepository departmentRepository;
 
-    public QueueService(QueueRepository queueRepository) {
+    public QueueService(
+            QueueRepository queueRepository,
+            DepartmentRepository departmentRepository) {
+
         this.queueRepository = queueRepository;
+        this.departmentRepository = departmentRepository;
     }
 
-    public Queue createQueue(Queue queue) {
+    public Queue createQueue(CreateQueueRequest request) {
+
+        Department department = departmentRepository
+                .findById(request.getDepartmentId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Department not found"
+                ));
+
+        Queue queue = new Queue();
+
+        queue.setQueueName(request.getQueueName());
+        queue.setDescription(request.getDescription());
+        queue.setDepartment(department);
+        queue.setActive(true);
+
         return queueRepository.save(queue);
     }
 
