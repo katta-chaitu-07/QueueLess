@@ -1,6 +1,8 @@
 
 package com.queueless.backend.entity;
 
+import com.queueless.backend.enums.TicketStatus;
+
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -18,8 +20,9 @@ public class QueueTicket {
     @Column(nullable = false)
     private Integer position;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private String status;
+    private TicketStatus status;
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
@@ -36,9 +39,6 @@ public class QueueTicket {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
     }
-
-    // Generate getters and setters
-
 
     public Long getTicketId() {
         return ticketId;
@@ -64,11 +64,11 @@ public class QueueTicket {
         this.position = position;
     }
 
-    public String getStatus() {
+    public TicketStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(TicketStatus status) {
         this.status = status;
     }
 
@@ -95,5 +95,4 @@ public class QueueTicket {
     public void setUser(User user) {
         this.user = user;
     }
-
 }
