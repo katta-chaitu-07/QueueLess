@@ -1,7 +1,7 @@
 
 package com.queueless.backend.controller;
 
-import com.queueless.backend.entity.QueueTicket;
+import com.queueless.backend.dto.QueueTicketResponse;
 import com.queueless.backend.service.QueueTicketService;
 
 import org.springframework.web.bind.annotation.*;
@@ -14,33 +14,35 @@ public class QueueTicketController {
 
     private final QueueTicketService queueTicketService;
 
-    // Constructor Injection
     public QueueTicketController(
             QueueTicketService queueTicketService) {
+
         this.queueTicketService = queueTicketService;
     }
 
-    // Create a ticket
+    // Create ticket
     @PostMapping
-    public QueueTicket createTicket(
+    public QueueTicketResponse createTicket(
             @RequestParam Long queueId,
             @RequestParam String collegePin) {
 
         return queueTicketService.createTicket(
-                queueId, collegePin);
+                queueId,
+                collegePin
+        );
     }
 
-    // Get tickets by queue ID
+    // Get tickets by queue
     @GetMapping("/queue/{queueId}")
-    public List<QueueTicket> getTicketsByQueue(
+    public List<QueueTicketResponse> getTicketsByQueue(
             @PathVariable Long queueId) {
 
         return queueTicketService.getTicketsByQueue(queueId);
     }
 
-    // Get tickets by student PIN
+    // Get tickets by student
     @GetMapping("/student/{collegePin}")
-    public List<QueueTicket> getTicketsByStudent(
+    public List<QueueTicketResponse> getTicketsByStudent(
             @PathVariable String collegePin) {
 
         return queueTicketService.getTicketsByStudent(collegePin);
@@ -48,12 +50,14 @@ public class QueueTicketController {
 
     // Update ticket status
     @PatchMapping("/{ticketId}/status")
-    public QueueTicket updateTicketStatus(
+    public QueueTicketResponse updateTicketStatus(
             @PathVariable Long ticketId,
             @RequestParam String status) {
 
         return queueTicketService.updateTicketStatus(
-                ticketId, status);
+                ticketId,
+                status
+        );
     }
 
     // Count waiting tickets
