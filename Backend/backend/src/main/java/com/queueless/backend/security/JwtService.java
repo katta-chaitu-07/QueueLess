@@ -23,6 +23,7 @@ public class JwtService {
 
     // Generate signing key
     private SecretKey getSigningKey() {
+
         return Keys.hmacShaKeyFor(
                 secret.getBytes(StandardCharsets.UTF_8)
         );
@@ -47,11 +48,13 @@ public class JwtService {
 
     // Extract College PIN
     public String extractCollegePin(String token) {
+
         return extractAllClaims(token).getSubject();
     }
 
-    // Extract token claims
+    // Extract and verify JWT claims
     private Claims extractAllClaims(String token) {
+
         return Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()
@@ -62,9 +65,15 @@ public class JwtService {
     // Validate JWT
     public boolean isTokenValid(String token, String collegePin) {
 
-        String extractedPin = extractCollegePin(token);
+        Claims claims = extractAllClaims(token);
 
-        return extractedPin != null &&
-                extractedPin.equals(collegePin);
+        String extractedPin = claims.getSubject();
+
+        Date expirationDate = claims.getExpiration();
+
+        return extractedPin != null
+                && extractedPin.equals(collegePin)
+                && expirationDate != null
+                && expirationDate.after(new Date());
     }
 }
