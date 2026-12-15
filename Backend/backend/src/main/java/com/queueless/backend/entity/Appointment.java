@@ -2,6 +2,7 @@
 package com.queueless.backend.entity;
 
 import jakarta.persistence.*;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
@@ -28,7 +29,7 @@ public class Appointment {
     @Column(nullable = false)
     private LocalTime appointmentTime;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 500)
     private String reason;
 
     @Enumerated(EnumType.STRING)
