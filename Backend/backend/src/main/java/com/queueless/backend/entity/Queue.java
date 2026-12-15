@@ -1,3 +1,4 @@
+
 package com.queueless.backend.entity;
 
 import jakarta.persistence.*;

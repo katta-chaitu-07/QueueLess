@@ -2,11 +2,12 @@
 package com.queueless.backend.controller;
 
 import com.queueless.backend.dto.CreateQueueRequest;
-import com.queueless.backend.entity.Queue;
+import com.queueless.backend.dto.QueueResponse;
 import com.queueless.backend.service.QueueService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,36 +22,40 @@ public class QueueController {
         this.queueService = queueService;
     }
 
-    // Create a new queue
+    // STAFF and ADMIN can create queues
     @PostMapping
-    public ResponseEntity<Queue> createQueue(
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public ResponseEntity<QueueResponse> createQueue(
             @RequestBody CreateQueueRequest request) {
 
-        Queue queue = queueService.createQueue(request);
+        QueueResponse queue = queueService.createQueue(request);
 
-        return new ResponseEntity<>(queue, HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).body(queue);
     }
 
-    // Get all queues
+    // All authenticated roles can view all queues
     @GetMapping
-    public ResponseEntity<List<Queue>> getAllQueues() {
+    @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
+    public ResponseEntity<List<QueueResponse>> getAllQueues() {
 
         return ResponseEntity.ok(queueService.getAllQueues());
     }
 
-    // Get queue by ID
+    // All authenticated roles can view a queue by ID
     @GetMapping("/{id}")
-    public ResponseEntity<Queue> getQueueById(
+    @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
+    public ResponseEntity<QueueResponse> getQueueById(
             @PathVariable Long id) {
 
         return queueService.getQueueById(id)
                 .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    // Get queues by department
+    // All authenticated roles can view queues by department
     @GetMapping("/department/{departmentId}")
-    public ResponseEntity<List<Queue>> getQueuesByDepartment(
+    @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
+    public ResponseEntity<List<QueueResponse>> getQueuesByDepartment(
             @PathVariable Long departmentId) {
 
         return ResponseEntity.ok(
@@ -58,8 +63,9 @@ public class QueueController {
         );
     }
 
-    // Delete queue
+    // Only ADMIN can delete queues
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteQueue(
             @PathVariable Long id) {
 

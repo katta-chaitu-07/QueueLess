@@ -10,8 +10,10 @@ import com.queueless.backend.repository.QueueRepository;
 import com.queueless.backend.repository.QueueTicketRepository;
 import com.queueless.backend.repository.UserRepository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -23,7 +25,6 @@ public class QueueTicketService {
     private final QueueRepository queueRepository;
     private final UserRepository userRepository;
 
-    // Constructor Injection
     public QueueTicketService(
             QueueTicketRepository queueTicketRepository,
             QueueRepository queueRepository,
@@ -34,19 +35,35 @@ public class QueueTicketService {
         this.userRepository = userRepository;
     }
 
-    // Create ticket
+    // CREATE TICKET
+    // A student can create a ticket only for themselves.
     @Transactional
     public QueueTicketResponse createTicket(
             Long queueId,
-            String collegePin) {
+            String collegePin,
+            String authenticatedCollegePin) {
+
+        if (collegePin == null
+                || authenticatedCollegePin == null
+                || !collegePin.equals(authenticatedCollegePin)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only create tickets for yourself"
+            );
+        }
 
         Queue queue = queueRepository.findById(queueId)
-                .orElseThrow(() ->
-                        new RuntimeException("Queue not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Queue not found"
+                ));
 
-        User user = userRepository.findById(collegePin)
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+        User user = userRepository.findById(authenticatedCollegePin)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                ));
 
         QueueTicket ticket = new QueueTicket();
 
@@ -73,10 +90,17 @@ public class QueueTicketService {
         return convertToResponse(savedTicket);
     }
 
-    // Get tickets by queue
+    // GET TICKETS BY QUEUE
     @Transactional(readOnly = true)
     public List<QueueTicketResponse> getTicketsByQueue(
             Long queueId) {
+
+        if (!queueRepository.existsById(queueId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Queue not found"
+            );
+        }
 
         List<QueueTicket> tickets =
                 queueTicketRepository.findByQueueQueueId(queueId);
@@ -86,20 +110,41 @@ public class QueueTicketService {
                 .toList();
     }
 
-    // Get tickets by student
+    // GET TICKETS BY STUDENT
+    // A student can only retrieve their own tickets.
     @Transactional(readOnly = true)
     public List<QueueTicketResponse> getTicketsByStudent(
-            String collegePin) {
+            String requestedCollegePin,
+            String authenticatedCollegePin) {
+
+        if (requestedCollegePin == null
+                || authenticatedCollegePin == null
+                || !requestedCollegePin.equals(authenticatedCollegePin)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only view your own tickets"
+            );
+        }
+
+        if (!userRepository.existsById(authenticatedCollegePin)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "User not found"
+            );
+        }
 
         List<QueueTicket> tickets =
-                queueTicketRepository.findByUserCollegePin(collegePin);
+                queueTicketRepository.findByUserCollegePin(
+                        authenticatedCollegePin
+                );
 
         return tickets.stream()
                 .map(this::convertToResponse)
                 .toList();
     }
 
-    // Convert entity to DTO
+    // CONVERT ENTITY TO DTO
     private QueueTicketResponse convertToResponse(
             QueueTicket ticket) {
 
@@ -115,15 +160,24 @@ public class QueueTicketService {
         );
     }
 
-    // Update ticket status
+    // UPDATE TICKET STATUS
     @Transactional
     public QueueTicketResponse updateTicketStatus(
             Long ticketId,
             String status) {
 
         QueueTicket ticket = queueTicketRepository.findById(ticketId)
-                .orElseThrow(() ->
-                        new RuntimeException("Ticket not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Ticket not found"
+                ));
+
+        if (status == null || status.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Ticket status is required"
+            );
+        }
 
         TicketStatus newStatus;
 
@@ -131,8 +185,11 @@ public class QueueTicketService {
             newStatus = TicketStatus.valueOf(
                     status.trim().toUpperCase()
             );
-        } catch (IllegalArgumentException | NullPointerException ex) {
-            throw new IllegalArgumentException(
+
+        } catch (IllegalArgumentException ex) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Invalid ticket status. Allowed values: "
                             + "WAITING, SERVING, COMPLETED, CANCELLED"
             );
@@ -146,9 +203,16 @@ public class QueueTicketService {
         return convertToResponse(updatedTicket);
     }
 
-    // Count waiting tickets
+    // COUNT WAITING TICKETS
     @Transactional(readOnly = true)
     public long countWaitingTickets(Long queueId) {
+
+        if (!queueRepository.existsById(queueId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Queue not found"
+            );
+        }
 
         return queueTicketRepository
                 .countByQueueQueueIdAndStatus(
