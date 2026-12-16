@@ -2,6 +2,7 @@
 package com.queueless.backend.controller;
 
 import com.queueless.backend.dto.QueueTicketResponse;
+import com.queueless.backend.dto.QueueSummaryResponse;
 import com.queueless.backend.entity.User;
 import com.queueless.backend.service.QueueTicketService;
 
@@ -25,7 +26,6 @@ public class QueueTicketController {
         this.queueTicketService = queueTicketService;
     }
 
-    // Extract authenticated user's College PIN
     private String getCollegePin(Authentication authentication) {
 
         if (authentication == null
@@ -40,7 +40,6 @@ public class QueueTicketController {
     }
 
     // CREATE TICKET
-    // Only STUDENT can create their own ticket
     @PostMapping
     @PreAuthorize("hasRole('STUDENT')")
     @ResponseStatus(HttpStatus.CREATED)
@@ -49,18 +48,14 @@ public class QueueTicketController {
             @RequestParam String collegePin,
             Authentication authentication) {
 
-        String authenticatedCollegePin =
-                getCollegePin(authentication);
-
         return queueTicketService.createTicket(
                 queueId,
                 collegePin,
-                authenticatedCollegePin
+                getCollegePin(authentication)
         );
     }
 
     // GET TICKETS BY QUEUE
-    // STAFF and ADMIN only
     @GetMapping("/queue/{queueId}")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public List<QueueTicketResponse> getTicketsByQueue(
@@ -70,24 +65,37 @@ public class QueueTicketController {
     }
 
     // GET TICKETS BY STUDENT
-    // STUDENT can access only their own tickets
     @GetMapping("/student/{collegePin}")
     @PreAuthorize("hasRole('STUDENT')")
     public List<QueueTicketResponse> getTicketsByStudent(
             @PathVariable String collegePin,
             Authentication authentication) {
 
-        String authenticatedCollegePin =
-                getCollegePin(authentication);
-
         return queueTicketService.getTicketsByStudent(
                 collegePin,
-                authenticatedCollegePin
+                getCollegePin(authentication)
         );
     }
 
+    // CALL NEXT STUDENT
+    @PostMapping("/queue/{queueId}/call-next")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public QueueTicketResponse callNextStudent(
+            @PathVariable Long queueId) {
+
+        return queueTicketService.callNextStudent(queueId);
+    }
+
+    // SKIP STUDENT
+    @PatchMapping("/{ticketId}/skip")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public QueueTicketResponse skipTicket(
+            @PathVariable Long ticketId) {
+
+        return queueTicketService.skipTicket(ticketId);
+    }
+
     // UPDATE TICKET STATUS
-    // STAFF and ADMIN only
     @PatchMapping("/{ticketId}/status")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public QueueTicketResponse updateTicketStatus(
@@ -101,12 +109,20 @@ public class QueueTicketController {
     }
 
     // COUNT WAITING TICKETS
-    // All authenticated roles can access
     @GetMapping("/queue/{queueId}/waiting-count")
     @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
     public long countWaitingTickets(
             @PathVariable Long queueId) {
 
         return queueTicketService.countWaitingTickets(queueId);
+    }
+
+    // QUEUE DASHBOARD SUMMARY
+    @GetMapping("/queue/{queueId}/summary")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public QueueSummaryResponse getQueueSummary(
+            @PathVariable Long queueId) {
+
+        return queueTicketService.getQueueSummary(queueId);
     }
 }

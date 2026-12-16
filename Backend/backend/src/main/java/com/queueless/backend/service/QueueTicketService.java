@@ -2,6 +2,7 @@
 package com.queueless.backend.service;
 
 import com.queueless.backend.dto.QueueTicketResponse;
+import com.queueless.backend.dto.QueueSummaryResponse;
 import com.queueless.backend.entity.Queue;
 import com.queueless.backend.entity.QueueTicket;
 import com.queueless.backend.entity.User;
@@ -36,7 +37,6 @@ public class QueueTicketService {
     }
 
     // CREATE TICKET
-    // A student can create a ticket only for themselves.
     @Transactional
     public QueueTicketResponse createTicket(
             Long queueId,
@@ -68,8 +68,7 @@ public class QueueTicketService {
         QueueTicket ticket = new QueueTicket();
 
         ticket.setTicketNumber(
-                "QT-" + UUID.randomUUID()
-                        .toString().substring(0, 8)
+                "QT-" + UUID.randomUUID().toString().substring(0, 8)
         );
 
         ticket.setPosition(
@@ -92,8 +91,7 @@ public class QueueTicketService {
 
     // GET TICKETS BY QUEUE
     @Transactional(readOnly = true)
-    public List<QueueTicketResponse> getTicketsByQueue(
-            Long queueId) {
+    public List<QueueTicketResponse> getTicketsByQueue(Long queueId) {
 
         if (!queueRepository.existsById(queueId)) {
             throw new ResponseStatusException(
@@ -102,16 +100,13 @@ public class QueueTicketService {
             );
         }
 
-        List<QueueTicket> tickets =
-                queueTicketRepository.findByQueueQueueId(queueId);
-
-        return tickets.stream()
+        return queueTicketRepository.findByQueueQueueId(queueId)
+                .stream()
                 .map(this::convertToResponse)
                 .toList();
     }
 
     // GET TICKETS BY STUDENT
-    // A student can only retrieve their own tickets.
     @Transactional(readOnly = true)
     public List<QueueTicketResponse> getTicketsByStudent(
             String requestedCollegePin,
@@ -134,29 +129,61 @@ public class QueueTicketService {
             );
         }
 
-        List<QueueTicket> tickets =
-                queueTicketRepository.findByUserCollegePin(
-                        authenticatedCollegePin
-                );
-
-        return tickets.stream()
+        return queueTicketRepository
+                .findByUserCollegePin(authenticatedCollegePin)
+                .stream()
                 .map(this::convertToResponse)
                 .toList();
     }
 
-    // CONVERT ENTITY TO DTO
-    private QueueTicketResponse convertToResponse(
-            QueueTicket ticket) {
+    // CALL NEXT STUDENT
+    @Transactional
+    public QueueTicketResponse callNextStudent(Long queueId) {
 
-        return new QueueTicketResponse(
-                ticket.getTicketId(),
-                ticket.getTicketNumber(),
-                ticket.getPosition(),
-                ticket.getStatus().name(),
-                ticket.getCreatedAt(),
-                ticket.getQueue().getQueueId(),
-                ticket.getQueue().getQueueName(),
-                ticket.getUser().getCollegePin()
+        queueRepository.findByIdForUpdate(queueId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Queue not found"
+                ));
+
+        QueueTicket nextTicket = queueTicketRepository
+                .findFirstByQueueQueueIdAndStatusOrderByPositionAscCreatedAtAsc(
+                        queueId,
+                        TicketStatus.WAITING
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "No waiting tickets available"
+                ));
+
+        nextTicket.setStatus(TicketStatus.SERVING);
+
+        return convertToResponse(
+                queueTicketRepository.save(nextTicket)
+        );
+    }
+
+    // SKIP STUDENT
+    @Transactional
+    public QueueTicketResponse skipTicket(Long ticketId) {
+
+        QueueTicket ticket = queueTicketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Ticket not found"
+                ));
+
+        if (ticket.getStatus() != TicketStatus.SERVING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only a currently serving ticket can be skipped"
+            );
+        }
+
+        ticket.setStatus(TicketStatus.SKIPPED);
+
+        return convertToResponse(
+                queueTicketRepository.save(ticket)
         );
     }
 
@@ -185,22 +212,39 @@ public class QueueTicketService {
             newStatus = TicketStatus.valueOf(
                     status.trim().toUpperCase()
             );
-
         } catch (IllegalArgumentException ex) {
-
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Invalid ticket status. Allowed values: "
-                            + "WAITING, SERVING, COMPLETED, CANCELLED"
+                            + "WAITING, SERVING, COMPLETED, CANCELLED, SKIPPED"
+            );
+        }
+
+        TicketStatus currentStatus = ticket.getStatus();
+
+        boolean validTransition =
+                (currentStatus == TicketStatus.WAITING
+                        && (newStatus == TicketStatus.SERVING
+                        || newStatus == TicketStatus.CANCELLED))
+                        ||
+                        (currentStatus == TicketStatus.SERVING
+                                && (newStatus == TicketStatus.COMPLETED
+                                || newStatus == TicketStatus.CANCELLED
+                                || newStatus == TicketStatus.SKIPPED));
+
+        if (!validTransition) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Invalid ticket status transition: "
+                            + currentStatus + " -> " + newStatus
             );
         }
 
         ticket.setStatus(newStatus);
 
-        QueueTicket updatedTicket =
-                queueTicketRepository.save(ticket);
-
-        return convertToResponse(updatedTicket);
+        return convertToResponse(
+                queueTicketRepository.save(ticket)
+        );
     }
 
     // COUNT WAITING TICKETS
@@ -219,5 +263,71 @@ public class QueueTicketService {
                         queueId,
                         TicketStatus.WAITING
                 );
+    }
+
+    // QUEUE DASHBOARD SUMMARY
+    @Transactional(readOnly = true)
+    public QueueSummaryResponse getQueueSummary(Long queueId) {
+
+        if (!queueRepository.existsById(queueId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Queue not found"
+            );
+        }
+
+        long waitingCount =
+                queueTicketRepository.countByQueueQueueIdAndStatus(
+                        queueId, TicketStatus.WAITING
+                );
+
+        long servingCount =
+                queueTicketRepository.countByQueueQueueIdAndStatus(
+                        queueId, TicketStatus.SERVING
+                );
+
+        long completedCount =
+                queueTicketRepository.countByQueueQueueIdAndStatus(
+                        queueId, TicketStatus.COMPLETED
+                );
+
+        long skippedCount =
+                queueTicketRepository.countByQueueQueueIdAndStatus(
+                        queueId, TicketStatus.SKIPPED
+                );
+
+        long cancelledCount =
+                queueTicketRepository.countByQueueQueueIdAndStatus(
+                        queueId, TicketStatus.CANCELLED
+                );
+
+        long totalTickets =
+                queueTicketRepository.countByQueueQueueId(queueId);
+
+        return new QueueSummaryResponse(
+                queueId,
+                waitingCount,
+                servingCount,
+                completedCount,
+                skippedCount,
+                cancelledCount,
+                totalTickets
+        );
+    }
+
+    // CONVERT ENTITY TO DTO
+    private QueueTicketResponse convertToResponse(
+            QueueTicket ticket) {
+
+        return new QueueTicketResponse(
+                ticket.getTicketId(),
+                ticket.getTicketNumber(),
+                ticket.getPosition(),
+                ticket.getStatus().name(),
+                ticket.getCreatedAt(),
+                ticket.getQueue().getQueueId(),
+                ticket.getQueue().getQueueName(),
+                ticket.getUser().getCollegePin()
+        );
     }
 }
