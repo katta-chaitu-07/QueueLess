@@ -7,9 +7,10 @@ import com.queueless.backend.entity.User;
 import com.queueless.backend.repository.UserRepository;
 import com.queueless.backend.security.JwtService;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,81 +32,76 @@ public class AuthService {
         this.jwtService = jwtService;
     }
 
-    // USER REGISTRATION
-    @Transactional
+    // STUDENT REGISTRATION
     public String register(RegisterUserRequest request) {
 
-        String email = request.getEmail().trim().toLowerCase();
-        String collegePin = request.getCollegePin().trim();
-
-        String phone = request.getPhoneNumber();
-
-        if (phone != null && phone.isBlank()) {
-            phone = null;
-        } else if (phone != null) {
-            phone = phone.trim();
+        if (userRepository.existsByCollegePin(request.getCollegePin())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "College PIN already registered"
+            );
         }
 
-        if (userRepository.existsByCollegePin(collegePin)) {
-            throw new IllegalArgumentException(
-                    "College PIN already registered");
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Email already registered"
+            );
         }
 
-        if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException(
-                    "Email already registered");
-        }
+        if (request.getPhoneNumber() != null
+                && !request.getPhoneNumber().isBlank()
+                && userRepository.existsByPhone(request.getPhoneNumber())) {
 
-        if (phone != null && userRepository.existsByPhone(phone)) {
-            throw new IllegalArgumentException(
-                    "Phone number already registered");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Phone number already registered"
+            );
         }
 
         User user = new User();
 
-        user.setCollegePin(collegePin);
-        user.setFullName(request.getFullName().trim());
-        user.setEmail(email);
-        user.setPhone(phone);
+        user.setCollegePin(request.getCollegePin());
+        user.setFullName(request.getFullName());
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhoneNumber());
+
         user.setPasswordHash(
                 passwordEncoder.encode(request.getPassword())
         );
+
+        // Public registration always creates STUDENT
         user.setRole("STUDENT");
 
         userRepository.save(user);
 
-        return "User registered successfully";
+        return "Student registered successfully";
     }
 
     // USER LOGIN
     public Map<String, Object> login(LoginRequest request) {
 
-        String identifier = request.getIdentifier().trim();
+        String identifier = request.getIdentifier();
 
-        User user;
-
-        if (identifier.contains("@")) {
-
-            user = userRepository.findByEmail(
-                    identifier.toLowerCase()
-            ).orElseThrow(() ->
-                    new IllegalArgumentException("Invalid credentials"));
-
-        } else {
-
-            user = userRepository.findByCollegePin(identifier)
-                    .or(() -> userRepository.findByPhone(identifier))
-                    .orElseThrow(() ->
-                            new IllegalArgumentException("Invalid credentials"));
-        }
+        User user = userRepository
+                .findByEmail(identifier)
+                .or(() -> userRepository.findByPhone(identifier))
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Invalid credentials"
+                ));
 
         if (!passwordEncoder.matches(
                 request.getPassword(),
                 user.getPasswordHash())) {
 
-            throw new IllegalArgumentException("Invalid credentials");
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid credentials"
+            );
         }
 
+        // Generate JWT using College PIN
         String token = jwtService.generateToken(user.getCollegePin());
 
         Map<String, Object> response = new HashMap<>();

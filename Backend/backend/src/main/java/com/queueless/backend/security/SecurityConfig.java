@@ -1,4 +1,7 @@
+
 package com.queueless.backend.security;
+
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -22,9 +25,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(
-            JwtAuthenticationFilter jwtAuthenticationFilter) {
-
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
@@ -33,45 +34,41 @@ public class SecurityConfig {
             HttpSecurity http) throws Exception {
 
         http
-                // REST APIs using JWT do not require CSRF tokens
                 .csrf(csrf -> csrf.disable())
 
-                // Stateless authentication
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS
                         )
                 )
 
-                // Request authorization
                 .authorizeHttpRequests(auth -> auth
 
-                        // Public registration and login
+                        // Allow Spring error dispatches.
+                        .dispatcherTypeMatchers(
+                                DispatcherType.ERROR
+                        ).permitAll()
+
+                        // Public authentication endpoints.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/register",
                                 "/api/auth/login"
                         ).permitAll()
 
-                        // Every other endpoint requires authentication
+                        // All other endpoints require authentication.
                         .anyRequest().authenticated()
                 )
 
-                // Exception handling
                 .exceptionHandling(exception -> exception
-
-                        // 401 Unauthorized
                         .authenticationEntryPoint(
                                 new HttpStatusEntryPoint(
                                         HttpStatus.UNAUTHORIZED
                                 )
                         )
-
-                        // 403 Forbidden
                         .accessDeniedHandler(accessDeniedHandler())
                 )
 
-                // Add JWT authentication filter
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
@@ -82,9 +79,7 @@ public class SecurityConfig {
 
     @Bean
     public AccessDeniedHandler accessDeniedHandler() {
-
         return (request, response, exception) -> {
-
             response.setStatus(HttpStatus.FORBIDDEN.value());
             response.setContentType("application/json");
 
@@ -94,7 +89,7 @@ public class SecurityConfig {
         };
     }
 
-    // Disable duplicate servlet filter registration
+    // Prevent duplicate servlet-container filter registration.
     @Bean
     public FilterRegistrationBean<JwtAuthenticationFilter>
     jwtFilterRegistration() {

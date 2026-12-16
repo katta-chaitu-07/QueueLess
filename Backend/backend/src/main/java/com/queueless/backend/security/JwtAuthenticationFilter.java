@@ -42,7 +42,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public JwtAuthenticationFilter(
             JwtService jwtService,
             UserRepository userRepository) {
-
         this.jwtService = jwtService;
         this.userRepository = userRepository;
     }
@@ -54,105 +53,65 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain)
             throws ServletException, IOException {
 
-        String authHeader =
-                request.getHeader(HttpHeaders.AUTHORIZATION);
+        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
 
-        logger.debug("Processing request: {} {}",
-                request.getMethod(),
-                request.getRequestURI());
+        logger.info("JWT FILTER EXECUTED: {} {}",
+                request.getMethod(), request.getRequestURI());
 
-        // Skip JWT processing if authentication already exists.
-        if (SecurityContextHolder.getContext().getAuthentication() != null) {
-            filterChain.doFilter(request, response);
-            return;
-        }
+        logger.info("Authorization header present: {}",
+                authHeader != null);
 
-        // Continue if no Bearer token is provided.
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            logger.warn("Bearer token missing or incorrectly formatted");
             filterChain.doFilter(request, response);
             return;
         }
 
-        // Extract token.
         String token = authHeader.substring(7).trim();
 
-        // Reject empty or malformed JWT strings before parsing.
-        if (token.isBlank()) {
-            SecurityContextHolder.clearContext();
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "JWT token is missing"
-            );
-            return;
-        }
-
-        logger.debug("Bearer token length: {}", token.length());
-        logger.debug("JWT segment count: {}", token.split("\\.", -1).length);
-
-        // A signed JWT must contain three segments.
-        if (token.split("\\.", -1).length != 3) {
-            SecurityContextHolder.clearContext();
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Malformed JWT token"
-            );
-            return;
-        }
-
         try {
-            // Extract and validate JWT subject.
+            logger.info("JWT extraction started");
+
             String collegePin = jwtService.extractCollegePin(token);
 
-            if (collegePin == null || collegePin.isBlank()) {
-                throw new IllegalArgumentException(
-                        "JWT subject is missing"
-                );
-            }
+            logger.info("JWT subject extracted successfully");
 
-            // Find user in database.
             User user = userRepository.findById(collegePin)
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "User associated with token not found"
-                    ));
+                    .orElse(null);
 
-            // Validate token against user.
-            if (!jwtService.isTokenValid(token, user.getCollegePin())) {
-                throw new IllegalArgumentException(
-                        "Invalid or expired JWT token"
-                );
-            }
-
-            // Validate user role.
-            if (user.getRole() == null || user.getRole().isBlank()) {
-                response.sendError(
-                        HttpServletResponse.SC_FORBIDDEN,
-                        "User role is not configured"
-                );
+            if (user == null) {
+                logger.warn("JWT subject does not match an existing user");
+                reject(response, "User not found");
                 return;
             }
 
-            String role = user.getRole()
-                    .trim()
-                    .toUpperCase(Locale.ROOT);
+            logger.info("User lookup successful");
+
+            if (!jwtService.isTokenValid(token, user.getCollegePin())) {
+                logger.warn("JWT validation returned false");
+                reject(response, "Invalid or expired token");
+                return;
+            }
+
+            String role = user.getRole();
+
+            if (role == null || role.isBlank()) {
+                reject(response, "User role missing");
+                return;
+            }
+
+            role = role.trim().toUpperCase(Locale.ROOT);
 
             if (!ALLOWED_ROLES.contains(role)) {
-                response.sendError(
-                        HttpServletResponse.SC_FORBIDDEN,
-                        "Invalid user role"
-                );
+                reject(response, "Invalid user role");
                 return;
             }
 
-            // Create Spring Security authority.
-            SimpleGrantedAuthority authority =
-                    new SimpleGrantedAuthority("ROLE_" + role);
-
-            // Create authenticated principal.
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             user,
                             null,
-                            List.of(authority)
+                            List.of(new SimpleGrantedAuthority("ROLE_" + role))
                     );
 
             authentication.setDetails(
@@ -160,35 +119,37 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             .buildDetails(request)
             );
 
-            // Store authentication.
             SecurityContextHolder.getContext()
                     .setAuthentication(authentication);
 
-            logger.debug("JWT authentication successful");
-            logger.debug("Granted authority: ROLE_{}", role);
+            logger.info("JWT AUTHENTICATION SUCCESSFUL. Role: {}", role);
+
+            filterChain.doFilter(request, response);
 
         } catch (JwtException | IllegalArgumentException exception) {
 
-            logger.warn(
-                    "JWT authentication failed: {}",
-                    exception.getMessage()
+            logger.error("JWT processing failed", exception);
+            reject(response, "Invalid or expired JWT token");
+
+        } catch (Exception exception) {
+
+            logger.error("Unexpected JWT filter error", exception);
+            response.setStatus(
+                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR
             );
+        }
+    }
 
-            SecurityContextHolder.clearContext();
+    private void reject(
+            HttpServletResponse response,
+            String message) throws IOException {
 
+        SecurityContextHolder.clearContext();
+
+        if (!response.isCommitted()) {
             response.sendError(
                     HttpServletResponse.SC_UNAUTHORIZED,
-                    "Invalid or expired JWT token"
-            );
-            return;
-        }
-
-        try {
-            filterChain.doFilter(request, response);
-        } finally {
-            logger.debug(
-                    "Request completed with status: {}",
-                    response.getStatus()
+                    message
             );
         }
     }
