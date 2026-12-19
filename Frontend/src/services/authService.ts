@@ -10,6 +10,11 @@ export interface RegisterData {
     password: string;
 }
 
+// Registration response
+export interface RegisterResponse {
+    message: string;
+}
+
 // Login request
 export interface LoginData {
     identifier: string;
@@ -26,8 +31,11 @@ export interface LoginResponse {
 }
 
 // Register student
-export const registerUser = async (data: RegisterData) => {
-    const response = await api.post(
+export const registerUser = async (
+    data: RegisterData
+): Promise<RegisterResponse> => {
+
+    const response = await api.post<RegisterResponse>(
         "/auth/register",
         data
     );
@@ -36,7 +44,10 @@ export const registerUser = async (data: RegisterData) => {
 };
 
 // Login student
-export const loginUser = async (data: LoginData) => {
+export const loginUser = async (
+    data: LoginData
+): Promise<LoginResponse> => {
+
     const response = await api.post<LoginResponse>(
         "/auth/login",
         data
