@@ -15,51 +15,47 @@ import PublicRoute from "./components/PublicRoute";
 import RootRedirect from "./components/RootRedirect";
 
 function App() {
-    return (
-        <BrowserRouter>
-            <Routes>
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<RootRedirect />} />
 
-                <Route path="/" element={<RootRedirect />} />
+        <Route element={<PublicRoute />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+        </Route>
 
-                {/* Public routes */}
-                <Route element={<PublicRoute />}>
-                    <Route path="/login" element={<Login />} />
-                    <Route path="/register" element={<Register />} />
-                </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route
+            path="/student/dashboard"
+            element={<StudentDashboard />}
+          />
 
-                {/* Protected routes */}
-                <Route element={<ProtectedRoute />}>
-                    <Route
-                        path="/student/dashboard"
-                        element={<StudentDashboard />}
-                    />
+          <Route
+            path="/student/queues"
+            element={<BrowseQueues />}
+          />
 
-                    <Route
-                        path="/student/queues"
-                        element={<BrowseQueues />}
-                    />
+          <Route
+            path="/student/tickets"
+            element={<MyTickets />}
+          />
 
-                    <Route
-                        path="/student/tickets"
-                        element={<MyTickets />}
-                    />
+          <Route
+            path="/student/appointments"
+            element={<Appointments />}
+          />
 
-                    <Route
-                        path="/student/appointments"
-                        element={<Appointments />}
-                    />
+          <Route
+            path="/student/profile"
+            element={<StudentProfile />}
+          />
+        </Route>
 
-                    <Route
-                        path="/student/profile"
-                        element={<StudentProfile />}
-                    />
-                </Route>
-
-                <Route path="*" element={<RootRedirect />} />
-
-            </Routes>
-        </BrowserRouter>
-    );
+        <Route path="*" element={<RootRedirect />} />
+      </Routes>
+    </BrowserRouter>
+  );
 }
 
 export default App;
