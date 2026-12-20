@@ -8,7 +8,23 @@ import java.time.LocalTime;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "appointments")
+@Table(
+        name = "appointments",
+        indexes = {
+                @Index(
+                        name = "idx_appointment_student",
+                        columnList = "student_pin"
+                ),
+                @Index(
+                        name = "idx_appointment_department_date",
+                        columnList = "department_id, appointment_date"
+                ),
+                @Index(
+                        name = "idx_appointment_status",
+                        columnList = "status"
+                )
+        }
+)
 public class Appointment {
 
     @Id
@@ -29,7 +45,7 @@ public class Appointment {
     @Column(nullable = false)
     private LocalTime appointmentTime;
 
-    @Column(nullable = false, length = 500)
+    @Column(nullable = false, length = 255)
     private String reason;
 
     @Enumerated(EnumType.STRING)

@@ -40,25 +40,27 @@ public class SecurityConfig {
             HttpSecurity http) throws Exception {
 
         http
-                // Enable CORS
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(cors ->
+                        cors.configurationSource(corsConfigurationSource())
+                )
 
-                // Disable CSRF for stateless REST APIs
                 .csrf(csrf -> csrf.disable())
 
-                // Stateless session management
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS
                         )
                 )
 
-                // Authorization rules
                 .authorizeHttpRequests(auth -> auth
 
-                        // Allow Spring error dispatches
                         .dispatcherTypeMatchers(
                                 DispatcherType.ERROR
+                        ).permitAll()
+
+                        // Allow browser CORS preflight requests
+                        .requestMatchers(
+                                HttpMethod.OPTIONS, "/**"
                         ).permitAll()
 
                         // Public authentication endpoints
@@ -72,7 +74,6 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
 
-                // Exception handling
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(
                                 new HttpStatusEntryPoint(
@@ -82,7 +83,6 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler())
                 )
 
-                // Register JWT filter
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
@@ -91,7 +91,6 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // CORS configuration
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
@@ -101,12 +100,24 @@ public class SecurityConfig {
                 List.of("http://localhost:5173")
         );
 
+        // PATCH added
         configuration.setAllowedMethods(
-                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                List.of(
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE",
+                        "OPTIONS"
+                )
         );
 
         configuration.setAllowedHeaders(
-                List.of("Authorization", "Content-Type", "Accept")
+                List.of(
+                        "Authorization",
+                        "Content-Type",
+                        "Accept"
+                )
         );
 
         configuration.setAllowCredentials(false);
@@ -119,7 +130,6 @@ public class SecurityConfig {
         return source;
     }
 
-    // Custom access denied handler
     @Bean
     public AccessDeniedHandler accessDeniedHandler() {
 
@@ -135,7 +145,6 @@ public class SecurityConfig {
         };
     }
 
-    // Prevent duplicate servlet-container filter registration
     @Bean
     public FilterRegistrationBean<JwtAuthenticationFilter>
     jwtFilterRegistration() {

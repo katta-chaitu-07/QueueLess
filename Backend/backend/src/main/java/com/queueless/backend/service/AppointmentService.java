@@ -3,6 +3,7 @@ package com.queueless.backend.service;
 
 import com.queueless.backend.dto.AppointmentResponse;
 import com.queueless.backend.dto.CreateAppointmentRequest;
+
 import com.queueless.backend.entity.Appointment;
 import com.queueless.backend.entity.AppointmentStatus;
 import com.queueless.backend.entity.Department;
@@ -17,8 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -44,7 +44,9 @@ public class AppointmentService {
             CreateAppointmentRequest request,
             String collegePin) {
 
-        if (request == null || collegePin == null || collegePin.isBlank()) {
+        if (request == null || collegePin == null
+                || collegePin.isBlank()) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Invalid appointment request"
@@ -53,29 +55,43 @@ public class AppointmentService {
 
         if (request.getDepartmentId() == null
                 || request.getDepartmentId() <= 0) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "A valid department ID is required"
+                    "Valid department ID is required"
             );
         }
 
         if (request.getAppointmentDate() == null
                 || request.getAppointmentTime() == null) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Appointment date and time are required"
             );
         }
 
-        LocalDate today = LocalDate.now();
-
-        if (request.getAppointmentDate().isBefore(today)
-                || (request.getAppointmentDate().equals(today)
-                && request.getAppointmentTime().isBefore(LocalTime.now()))) {
+        if (request.getReason() == null
+                || request.getReason().isBlank()
+                || request.getReason().length() > 255) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Appointment date and time cannot be in the past"
+                    "Appointment reason must contain 1-255 characters"
+            );
+        }
+
+        LocalDateTime appointmentDateTime =
+                LocalDateTime.of(
+                        request.getAppointmentDate(),
+                        request.getAppointmentTime()
+                );
+
+        if (!appointmentDateTime.isAfter(LocalDateTime.now())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Appointment must be scheduled in the future"
             );
         }
 
@@ -92,13 +108,34 @@ public class AppointmentService {
                         "Department not found"
                 ));
 
+        boolean duplicate =
+                appointmentRepository
+                        .existsByStudentCollegePinAndDepartmentDepartmentIdAndAppointmentDateAndAppointmentTimeAndStatusNot(
+                                collegePin,
+                                request.getDepartmentId(),
+                                request.getAppointmentDate(),
+                                request.getAppointmentTime(),
+                                AppointmentStatus.CANCELLED
+                        );
+
+        if (duplicate) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "You already have an active appointment at this time"
+            );
+        }
+
         Appointment appointment = new Appointment();
 
         appointment.setStudent(student);
         appointment.setDepartment(department);
-        appointment.setAppointmentDate(request.getAppointmentDate());
-        appointment.setAppointmentTime(request.getAppointmentTime());
-        appointment.setReason(request.getReason());
+        appointment.setAppointmentDate(
+                request.getAppointmentDate()
+        );
+        appointment.setAppointmentTime(
+                request.getAppointmentTime()
+        );
+        appointment.setReason(request.getReason().trim());
         appointment.setStatus(AppointmentStatus.PENDING);
 
         return convertToResponse(
@@ -132,7 +169,7 @@ public class AppointmentService {
                 .toList();
     }
 
-    // GET APPOINTMENTS BY DEPARTMENT
+    // GET DEPARTMENT APPOINTMENTS
     @Transactional(readOnly = true)
     public List<AppointmentResponse> getDepartmentAppointments(
             Long departmentId) {
@@ -140,7 +177,7 @@ public class AppointmentService {
         if (departmentId == null || departmentId <= 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "A valid department ID is required"
+                    "Valid department ID is required"
             );
         }
 
@@ -162,9 +199,9 @@ public class AppointmentService {
     @Transactional
     public AppointmentResponse updateAppointmentStatus(
             Long appointmentId,
-            AppointmentStatus status) {
+            AppointmentStatus newStatus) {
 
-        if (appointmentId == null || status == null) {
+        if (appointmentId == null || newStatus == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Appointment ID and status are required"
@@ -178,16 +215,24 @@ public class AppointmentService {
                         "Appointment not found"
                 ));
 
-        if (appointment.getStatus() == AppointmentStatus.COMPLETED
-                || appointment.getStatus() == AppointmentStatus.CANCELLED) {
+        AppointmentStatus currentStatus = appointment.getStatus();
 
+        boolean validTransition =
+                (currentStatus == AppointmentStatus.PENDING
+                        && newStatus == AppointmentStatus.CONFIRMED)
+                        ||
+                        (currentStatus == AppointmentStatus.CONFIRMED
+                                && newStatus == AppointmentStatus.COMPLETED);
+
+        if (!validTransition) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Completed or cancelled appointments cannot be updated"
+                    "Invalid appointment status transition: "
+                            + currentStatus + " -> " + newStatus
             );
         }
 
-        appointment.setStatus(status);
+        appointment.setStatus(newStatus);
 
         return convertToResponse(
                 appointmentRepository.save(appointment)
@@ -238,9 +283,7 @@ public class AppointmentService {
 
         appointment.setStatus(AppointmentStatus.CANCELLED);
 
-        return convertToResponse(
-                appointmentRepository.save(appointment)
-        );
+        return convertToResponse(appointment);
     }
 
     // CONVERT ENTITY TO DTO
