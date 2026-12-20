@@ -247,6 +247,42 @@ public class QueueTicketService {
         );
     }
 
+    // CANCEL STUDENT TICKET
+    @Transactional
+    public QueueTicketResponse cancelStudentTicket(
+            Long ticketId,
+            String authenticatedCollegePin) {
+
+        QueueTicket ticket = queueTicketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Ticket not found"
+                ));
+
+        if (authenticatedCollegePin == null
+                || !authenticatedCollegePin.equals(
+                ticket.getUser().getCollegePin())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You can only cancel your own tickets"
+            );
+        }
+
+        if (ticket.getStatus() != TicketStatus.WAITING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only waiting tickets can be cancelled"
+            );
+        }
+
+        ticket.setStatus(TicketStatus.CANCELLED);
+
+        return convertToResponse(
+                queueTicketRepository.save(ticket)
+        );
+    }
+
     // COUNT WAITING TICKETS
     @Transactional(readOnly = true)
     public long countWaitingTickets(Long queueId) {

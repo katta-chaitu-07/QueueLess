@@ -20,9 +20,7 @@ public class QueueTicketController {
 
     private final QueueTicketService queueTicketService;
 
-    public QueueTicketController(
-            QueueTicketService queueTicketService) {
-
+    public QueueTicketController(QueueTicketService queueTicketService) {
         this.queueTicketService = queueTicketService;
     }
 
@@ -102,9 +100,19 @@ public class QueueTicketController {
             @PathVariable Long ticketId,
             @RequestParam String status) {
 
-        return queueTicketService.updateTicketStatus(
+        return queueTicketService.updateTicketStatus(ticketId, status);
+    }
+
+    // CANCEL STUDENT TICKET
+    @PatchMapping("/{ticketId}/cancel")
+    @PreAuthorize("hasRole('STUDENT')")
+    public QueueTicketResponse cancelStudentTicket(
+            @PathVariable Long ticketId,
+            Authentication authentication) {
+
+        return queueTicketService.cancelStudentTicket(
                 ticketId,
-                status
+                getCollegePin(authentication)
         );
     }
 
