@@ -1,14 +1,28 @@
 
-import { Navigate, Outlet } from "react-router-dom";
+import type { ReactNode } from "react";
+import { Navigate } from "react-router-dom";
 
-function ProtectedRoute() {
+interface ProtectedRouteProps {
+    children: ReactNode;
+    allowedRoles?: string[];
+}
+
+function ProtectedRoute({
+    children,
+    allowedRoles,
+}: ProtectedRouteProps) {
     const token = localStorage.getItem("token");
+    const role = localStorage.getItem("role")?.toUpperCase();
 
     if (!token) {
         return <Navigate to="/login" replace />;
     }
 
-    return <Outlet />;
+    if (allowedRoles && !allowedRoles.includes(role || "")) {
+        return <Navigate to="/" replace />;
+    }
+
+    return <>{children}</>;
 }
 
 export default ProtectedRoute;

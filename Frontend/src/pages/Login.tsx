@@ -1,10 +1,22 @@
 
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { loginUser } from "../services/authService";
+
+type LoginRole = "STUDENT" | "FACULTY" | "ADMIN";
 
 function Login() {
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+
+    const requestedRole = searchParams.get("role")?.toUpperCase();
+
+    const selectedRole: LoginRole | null =
+        requestedRole === "STUDENT" ||
+        requestedRole === "FACULTY" ||
+        requestedRole === "ADMIN"
+            ? requestedRole
+            : null;
 
     const [identifier, setIdentifier] = useState("");
     const [password, setPassword] = useState("");
@@ -12,12 +24,44 @@ function Login() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
+    // Role-specific login information
+    const roleDetails = {
+        STUDENT: {
+            title: "Student Login",
+            subtitle: "Access your queues, tickets and appointments.",
+            label: "STUDENT PORTAL",
+            identifierLabel: "College PIN",
+            identifierPlaceholder: "Enter your College PIN",
+        },
+
+        FACULTY: {
+            title: "Faculty Login",
+            subtitle: "Manage your queues and student appointments.",
+            label: "FACULTY PORTAL",
+            identifierLabel: "Faculty ID",
+            identifierPlaceholder: "Enter your Faculty ID",
+        },
+
+        ADMIN: {
+            title: "Administration Login",
+            subtitle: "Manage and monitor the QueueLess system.",
+            label: "ADMINISTRATION PORTAL",
+            identifierLabel: "Admin ID",
+            identifierPlaceholder: "Enter your Admin ID",
+        },
+    };
+
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
         if (loading) return;
 
         setError("");
+
+        if (!selectedRole) {
+            setError("Please select your login type first.");
+            return;
+        }
 
         if (!identifier.trim() || !password) {
             setError("Please enter your login details.");
@@ -32,14 +76,41 @@ function Login() {
                 password,
             });
 
-            // Store authentication details
-            localStorage.setItem("token", response.token);
-            localStorage.setItem("collegePin", response.collegePin);
-            localStorage.setItem("fullName", response.fullName);
-            localStorage.setItem("role", response.role);
+            const actualRole = response.role.toUpperCase();
 
-            // Navigate to dashboard
-            navigate("/student/dashboard", { replace: true });
+            // Faculty accounts may use STAFF as the backend role.
+            const roleMatches =
+                selectedRole === "FACULTY"
+                    ? actualRole === "FACULTY" || actualRole === "STAFF"
+                    : actualRole === selectedRole;
+
+            if (!roleMatches) {
+                setError(
+                    `This account does not belong to the ${selectedRole.toLowerCase()} portal.`
+                );
+                return;
+            }
+
+            // Store authentication details after role validation.
+            localStorage.setItem("token", response.token);
+            localStorage.setItem("collegePin", response.collegePin ?? "");
+            localStorage.setItem("fullName", response.fullName);
+            localStorage.setItem("role", selectedRole);
+
+            // Navigate to the appropriate dashboard.
+            switch (selectedRole) {
+                case "STUDENT":
+                    navigate("/student/dashboard", { replace: true });
+                    break;
+
+                case "FACULTY":
+                    navigate("/faculty/dashboard", { replace: true });
+                    break;
+
+                case "ADMIN":
+                    navigate("/admin/dashboard", { replace: true });
+                    break;
+            }
 
         } catch (err: unknown) {
             const error = err as {
@@ -62,6 +133,34 @@ function Login() {
         }
     };
 
+    // Handle invalid or missing role.
+    if (!selectedRole) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+                <div className="rounded-2xl bg-white p-8 text-center shadow-lg">
+
+                    <h2 className="text-xl font-bold text-slate-800">
+                        Select your login type
+                    </h2>
+
+                    <p className="mt-2 text-sm text-slate-500">
+                        Please select Student, Faculty or Administration first.
+                    </p>
+
+                    <Link
+                        to="/"
+                        className="mt-6 inline-block rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+                    >
+                        Back to Welcome Page
+                    </Link>
+
+                </div>
+            </div>
+        );
+    }
+
+    const details = roleDetails[selectedRole];
+
     const inputClass =
         "w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10";
 
@@ -73,7 +172,7 @@ function Login() {
 
             <div className="w-full max-w-6xl overflow-hidden rounded-3xl bg-white shadow-2xl shadow-slate-300/50 grid grid-cols-1 lg:grid-cols-2">
 
-                {/* Left section */}
+                {/* Left Section */}
                 <div className="relative hidden lg:flex flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-blue-800 p-12 text-white">
 
                     <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full border border-white/10" />
@@ -84,7 +183,6 @@ function Login() {
 
                     <div className="relative z-10">
 
-                        {/* Logo */}
                         <div className="flex items-center gap-3">
 
                             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500 text-xl font-bold shadow-lg shadow-blue-500/30">
@@ -103,11 +201,10 @@ function Login() {
 
                         </div>
 
-                        {/* Welcome content */}
                         <div className="mt-32">
 
                             <span className="rounded-full border border-blue-300/30 bg-blue-400/10 px-4 py-2 text-xs font-medium tracking-wider text-blue-200">
-                                STUDENT PORTAL
+                                {details.label}
                             </span>
 
                             <h2 className="mt-8 text-5xl font-bold leading-tight">
@@ -119,27 +216,25 @@ function Login() {
                             </h2>
 
                             <p className="mt-6 max-w-md text-base leading-8 text-slate-300">
-                                Your campus services, appointments and queues
-                                are just a few clicks away. Sign in and save your time.
+                                {details.subtitle}
                             </p>
 
                         </div>
 
                     </div>
 
-                    {/* Footer */}
                     <div className="relative z-10 border-t border-white/10 pt-6 text-xs text-slate-400">
                         © 2026 QueueLess. All rights reserved.
                     </div>
 
                 </div>
 
-                {/* Right section */}
+                {/* Right Section */}
                 <div className="flex items-center justify-center p-6 sm:p-10 lg:p-16">
 
                     <div className="w-full max-w-md">
 
-                        {/* Mobile logo */}
+                        {/* Mobile Logo */}
                         <div className="mb-8 flex items-center gap-3 lg:hidden">
 
                             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-xl font-bold text-white">
@@ -156,20 +251,20 @@ function Login() {
                         <div className="mb-9">
 
                             <p className="text-sm font-semibold uppercase tracking-widest text-blue-600">
-                                Welcome back
+                                {details.label}
                             </p>
 
                             <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-                                Sign in to your account
+                                {details.title}
                             </h2>
 
                             <p className="mt-2 text-sm leading-6 text-slate-500">
-                                Enter your credentials to access your student dashboard.
+                                {details.subtitle}
                             </p>
 
                         </div>
 
-                        {/* Error message */}
+                        {/* Error Message */}
                         {error && (
                             <div
                                 role="alert"
@@ -179,21 +274,21 @@ function Login() {
                             </div>
                         )}
 
-                        {/* Login form */}
+                        {/* Login Form */}
                         <form onSubmit={handleSubmit} className="space-y-6">
 
-                            {/* Identifier */}
+                            {/* Role-specific Identifier */}
                             <div>
 
                                 <label className={labelClass}>
-                                    College PIN / Email / Phone
+                                    {details.identifierLabel}
                                 </label>
 
                                 <input
                                     type="text"
                                     value={identifier}
                                     onChange={(e) => setIdentifier(e.target.value)}
-                                    placeholder="Enter your PIN, email or phone"
+                                    placeholder={details.identifierPlaceholder}
                                     autoComplete="username"
                                     required
                                     disabled={loading}
@@ -246,25 +341,38 @@ function Login() {
 
                         </form>
 
-                        {/* Register link */}
-                        <div className="mt-8 border-t border-slate-100 pt-6 text-center">
+                        {/* Registration - Students Only */}
+                        {selectedRole === "STUDENT" && (
+                            <div className="mt-8 border-t border-slate-100 pt-6 text-center">
 
-                            <p className="text-sm text-slate-500">
-                                Don't have an account?{" "}
+                                <p className="text-sm text-slate-500">
+                                    Don't have an account?{" "}
 
-                                <Link
-                                    to="/register"
-                                    className="font-semibold text-blue-600 hover:text-blue-700"
-                                >
-                                    Create account
-                                </Link>
-                            </p>
+                                    <Link
+                                        to="/register"
+                                        className="font-semibold text-blue-600 hover:text-blue-700"
+                                    >
+                                        Create account
+                                    </Link>
+                                </p>
+
+                            </div>
+                        )}
+
+                        {/* Back to Role Selection */}
+                        <div className="mt-6 text-center">
+
+                            <Link
+                                to="/"
+                                className="text-sm font-medium text-blue-600 hover:text-blue-700"
+                            >
+                                ← Back to account selection
+                            </Link>
 
                         </div>
 
-                        {/* Footer */}
                         <p className="mt-6 text-center text-xs text-slate-400">
-                            Secure student login powered by QueueLess.
+                            Secure QueueLess login.
                         </p>
 
                     </div>
