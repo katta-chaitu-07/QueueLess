@@ -79,6 +79,7 @@ public class AuthService {
     }
 
     // USER LOGIN
+    // Supports email, phone number and college PIN / faculty ID / admin ID
     public Map<String, Object> login(LoginRequest request) {
 
         String identifier = request.getIdentifier();
@@ -86,11 +87,13 @@ public class AuthService {
         User user = userRepository
                 .findByEmail(identifier)
                 .or(() -> userRepository.findByPhone(identifier))
+                .or(() -> userRepository.findByCollegePin(identifier))
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "Invalid credentials"
                 ));
 
+        // Verify password
         if (!passwordEncoder.matches(
                 request.getPassword(),
                 user.getPasswordHash())) {
