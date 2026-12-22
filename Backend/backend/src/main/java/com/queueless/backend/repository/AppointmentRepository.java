@@ -3,7 +3,6 @@ package com.queueless.backend.repository;
 
 import com.queueless.backend.entity.Appointment;
 import com.queueless.backend.entity.AppointmentStatus;
-
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDate;
@@ -13,28 +12,36 @@ import java.util.List;
 public interface AppointmentRepository
         extends JpaRepository<Appointment, Long> {
 
-    List<Appointment> findByStudentCollegePin(
+    // Student appointments
+    List<Appointment> findByStudent_CollegePinOrderByCreatedAtDesc(
             String collegePin
     );
 
-    List<Appointment> findByDepartmentDepartmentId(
+    // Department appointments
+    List<Appointment>
+    findByDepartment_DepartmentIdOrderByAppointmentDateAscAppointmentTimeAsc(
             Long departmentId
     );
 
-    List<Appointment> findByStatus(
+    // Appointments by status
+    List<Appointment>
+    findByStatusOrderByAppointmentDateAscAppointmentTimeAsc(
             AppointmentStatus status
     );
 
-    List<Appointment> findByStudentCollegePinAndStatus(
-            String collegePin,
+    // Department appointments filtered by status
+    List<Appointment>
+    findByDepartment_DepartmentIdAndStatusOrderByAppointmentDateAscAppointmentTimeAsc(
+            Long departmentId,
             AppointmentStatus status
     );
 
-    boolean existsByStudentCollegePinAndDepartmentDepartmentIdAndAppointmentDateAndAppointmentTimeAndStatusNot(
+    // Check duplicate active appointments
+    boolean existsByStudent_CollegePinAndDepartment_DepartmentIdAndAppointmentDateAndAppointmentTimeAndStatusNotIn(
             String collegePin,
             Long departmentId,
             LocalDate appointmentDate,
             LocalTime appointmentTime,
-            AppointmentStatus status
+            List<AppointmentStatus> excludedStatuses
     );
 }

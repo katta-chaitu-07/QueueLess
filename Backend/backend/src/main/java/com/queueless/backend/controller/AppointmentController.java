@@ -71,7 +71,7 @@ public class AppointmentController {
         );
     }
 
-    // GET DEPARTMENT APPOINTMENTS
+    // GET ALL DEPARTMENT APPOINTMENTS
     @GetMapping("/department/{departmentId}")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<AppointmentResponse>> getDepartmentAppointments(
@@ -82,7 +82,22 @@ public class AppointmentController {
         );
     }
 
-    // UPDATE APPOINTMENT STATUS
+    // GET DEPARTMENT APPOINTMENTS BY STATUS
+    @GetMapping("/department/{departmentId}/status")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public ResponseEntity<List<AppointmentResponse>> getAppointmentsByStatus(
+            @PathVariable Long departmentId,
+            @RequestParam AppointmentStatus status) {
+
+        return ResponseEntity.ok(
+                appointmentService.getDepartmentAppointmentsByStatus(
+                        departmentId,
+                        status
+                )
+        );
+    }
+
+    // APPROVE, REJECT OR COMPLETE APPOINTMENT
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<AppointmentResponse> updateAppointmentStatus(

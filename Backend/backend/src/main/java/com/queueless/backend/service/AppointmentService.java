@@ -110,12 +110,15 @@ public class AppointmentService {
 
         boolean duplicate =
                 appointmentRepository
-                        .existsByStudentCollegePinAndDepartmentDepartmentIdAndAppointmentDateAndAppointmentTimeAndStatusNot(
+                        .existsByStudent_CollegePinAndDepartment_DepartmentIdAndAppointmentDateAndAppointmentTimeAndStatusNotIn(
                                 collegePin,
                                 request.getDepartmentId(),
                                 request.getAppointmentDate(),
                                 request.getAppointmentTime(),
-                                AppointmentStatus.CANCELLED
+                                List.of(
+                                        AppointmentStatus.CANCELLED,
+                                        AppointmentStatus.REJECTED
+                                )
                         );
 
         if (duplicate) {
@@ -163,7 +166,7 @@ public class AppointmentService {
         }
 
         return appointmentRepository
-                .findByStudentCollegePin(collegePin)
+                .findByStudent_CollegePinOrderByCreatedAtDesc(collegePin)
                 .stream()
                 .map(this::convertToResponse)
                 .toList();
@@ -189,13 +192,45 @@ public class AppointmentService {
         }
 
         return appointmentRepository
-                .findByDepartmentDepartmentId(departmentId)
+                .findByDepartment_DepartmentIdOrderByAppointmentDateAscAppointmentTimeAsc(
+                        departmentId
+                )
                 .stream()
                 .map(this::convertToResponse)
                 .toList();
     }
 
-    // UPDATE APPOINTMENT STATUS
+    // GET DEPARTMENT APPOINTMENTS BY STATUS
+    @Transactional(readOnly = true)
+    public List<AppointmentResponse> getDepartmentAppointmentsByStatus(
+            Long departmentId,
+            AppointmentStatus status) {
+
+        if (departmentId == null || departmentId <= 0 || status == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Valid department ID and status are required"
+            );
+        }
+
+        if (!departmentRepository.existsById(departmentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Department not found"
+            );
+        }
+
+        return appointmentRepository
+                .findByDepartment_DepartmentIdAndStatusOrderByAppointmentDateAscAppointmentTimeAsc(
+                        departmentId,
+                        status
+                )
+                .stream()
+                .map(this::convertToResponse)
+                .toList();
+    }
+
+    // APPROVE, REJECT OR COMPLETE APPOINTMENT
     @Transactional
     public AppointmentResponse updateAppointmentStatus(
             Long appointmentId,
@@ -219,7 +254,8 @@ public class AppointmentService {
 
         boolean validTransition =
                 (currentStatus == AppointmentStatus.PENDING
-                        && newStatus == AppointmentStatus.CONFIRMED)
+                        && (newStatus == AppointmentStatus.CONFIRMED
+                        || newStatus == AppointmentStatus.REJECTED))
                         ||
                         (currentStatus == AppointmentStatus.CONFIRMED
                                 && newStatus == AppointmentStatus.COMPLETED);
@@ -273,7 +309,8 @@ public class AppointmentService {
         }
 
         if (appointment.getStatus() == AppointmentStatus.COMPLETED
-                || appointment.getStatus() == AppointmentStatus.CANCELLED) {
+                || appointment.getStatus() == AppointmentStatus.CANCELLED
+                || appointment.getStatus() == AppointmentStatus.REJECTED) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -283,7 +320,9 @@ public class AppointmentService {
 
         appointment.setStatus(AppointmentStatus.CANCELLED);
 
-        return convertToResponse(appointment);
+        return convertToResponse(
+                appointmentRepository.save(appointment)
+        );
     }
 
     // CONVERT ENTITY TO DTO
