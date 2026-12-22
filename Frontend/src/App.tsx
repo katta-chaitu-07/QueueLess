@@ -1,48 +1,45 @@
 
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
-import RoleSelection from "./pages/RoleSelection";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
+// Common components
+import ProtectedRoute from "./components/ProtectedRoute";
+import RootRedirect from "./components/RootRedirect";
 
-import StudentDashboard from "./pages/StudentDashboard";
+// Student pages
 import BrowseQueues from "./pages/BrowseQueues";
-import MyTickets from "./pages/MyTickets";
 import Appointments from "./pages/Appointments";
+import Login from "./pages/Login";
+import MyTickets from "./pages/MyTickets";
+import Register from "./pages/Register";
+import RoleSelection from "./pages/RoleSelection";
+import StudentDashboard from "./pages/StudentDashboard";
 import StudentProfile from "./pages/StudentProfile";
 
-import FacultyDashboard from "./pages/FacultyDashboard";
-import FacultyQueue from "./pages/FacultyQueue";
+// Faculty pages
+import FacultyDashboard from "./pages/faculty/FacultyDashboard";
+import FacultyRequests from "./pages/faculty/FacultyRequests";
+import FacultyQueue from "./pages/faculty/FacultyQueue";
+import FacultyAppointments from "./pages/faculty/FacultyAppointments";
+import FacultyProfile from "./pages/faculty/FacultyProfile";
 
-import ProtectedRoute from "./components/ProtectedRoute";
-import PublicRoute from "./components/PublicRoute";
-import RootRedirect from "./components/RootRedirect";
+// Admin pages
+import AdminDashboard from "./pages/admin/AdminDashboard";
+import FacultyManagement from "./pages/admin/FacultyManagement";
+import DepartmentManagement from "./pages/admin/DepartmentManagement";
+import QueueManagement from "./pages/admin/QueueManagement";
+import AppointmentManagement from "./pages/admin/AppointmentManagement";
+import StudentManagement from "./pages/admin/StudentManagement";
+import RequestManagement from "./pages/admin/RequestManagement";
 
 function App() {
     return (
         <BrowserRouter>
             <Routes>
-                {/* Welcome page */}
-                <Route path="/" element={<RoleSelection />} />
-
                 {/* Public routes */}
-                <Route
-                    path="/login"
-                    element={
-                        <PublicRoute>
-                            <Login />
-                        </PublicRoute>
-                    }
-                />
-
-                <Route
-                    path="/register"
-                    element={
-                        <PublicRoute>
-                            <Register />
-                        </PublicRoute>
-                    }
-                />
+                <Route path="/" element={<RoleSelection />} />
+                <Route path="/roles" element={<RoleSelection />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<Register />} />
 
                 {/* Student routes */}
                 <Route
@@ -101,6 +98,15 @@ function App() {
                 />
 
                 <Route
+                    path="/faculty/requests"
+                    element={
+                        <ProtectedRoute allowedRoles={["FACULTY", "STAFF"]}>
+                            <FacultyRequests />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
                     path="/faculty/queue"
                     element={
                         <ProtectedRoute allowedRoles={["FACULTY", "STAFF"]}>
@@ -109,16 +115,84 @@ function App() {
                     }
                 />
 
-                {/* Administration route - to be implemented */}
+                <Route
+                    path="/faculty/appointments"
+                    element={
+                        <ProtectedRoute allowedRoles={["FACULTY", "STAFF"]}>
+                            <FacultyAppointments />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/faculty/profile"
+                    element={
+                        <ProtectedRoute allowedRoles={["FACULTY", "STAFF"]}>
+                            <FacultyProfile />
+                        </ProtectedRoute>
+                    }
+                />
+
+                {/* Admin routes */}
                 <Route
                     path="/admin/dashboard"
                     element={
                         <ProtectedRoute allowedRoles={["ADMIN"]}>
-                            <div className="min-h-screen flex items-center justify-center">
-                                <h1 className="text-2xl font-bold">
-                                    Administration Dashboard - Coming Soon
-                                </h1>
-                            </div>
+                            <AdminDashboard />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/admin/faculty"
+                    element={
+                        <ProtectedRoute allowedRoles={["ADMIN"]}>
+                            <FacultyManagement />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/admin/departments"
+                    element={
+                        <ProtectedRoute allowedRoles={["ADMIN"]}>
+                            <DepartmentManagement />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/admin/queues"
+                    element={
+                        <ProtectedRoute allowedRoles={["ADMIN"]}>
+                            <QueueManagement />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/admin/appointments"
+                    element={
+                        <ProtectedRoute allowedRoles={["ADMIN"]}>
+                            <AppointmentManagement />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/admin/students"
+                    element={
+                        <ProtectedRoute allowedRoles={["ADMIN"]}>
+                            <StudentManagement />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/admin/requests"
+                    element={
+                        <ProtectedRoute allowedRoles={["ADMIN"]}>
+                            <RequestManagement />
                         </ProtectedRoute>
                     }
                 />
