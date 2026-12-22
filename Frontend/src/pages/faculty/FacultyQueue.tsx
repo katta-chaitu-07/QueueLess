@@ -11,8 +11,8 @@ import {
     AlertCircle,
 } from "lucide-react";
 
-import FacultySidebar from "../components/FacultySidebar";
-import FacultyHeader from "../components/FacultyHeader";
+import FacultySidebar from "../../components/FacultySidebar";
+import FacultyHeader from "../../components/FacultyHeader";
 
 import {
     getAllQueues,
@@ -21,13 +21,13 @@ import {
     callNextStudent,
     skipTicket,
     updateTicketStatus,
-} from "../services/facultyQueueService";
+} from "../../services/facultyQueueService";
 
 import type {
     QueueResponse,
     QueueTicketResponse,
     QueueSummaryResponse,
-} from "../services/facultyQueueService";
+} from "../../services/facultyQueueService";
 
 function FacultyQueue() {
     const [queues, setQueues] = useState<QueueResponse[]>([]);
