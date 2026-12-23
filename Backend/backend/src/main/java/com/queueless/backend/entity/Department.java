@@ -10,15 +10,14 @@ public class Department {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long departmentId;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 100)
     private String departmentName;
 
+    @Column(length = 500)
     private String description;
 
     @Column(nullable = false)
     private boolean active = true;
-
-
 
     public Long getDepartmentId() {
         return departmentId;

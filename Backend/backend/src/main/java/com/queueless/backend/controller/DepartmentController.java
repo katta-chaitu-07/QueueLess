@@ -1,3 +1,4 @@
+
 package com.queueless.backend.controller;
 
 import com.queueless.backend.entity.Department;
@@ -20,7 +21,7 @@ public class DepartmentController {
         this.departmentService = departmentService;
     }
 
-    // Only ADMIN can create departments
+    // CREATE DEPARTMENT - ADMIN ONLY
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Department> createDepartment(
@@ -33,17 +34,18 @@ public class DepartmentController {
                 .body(createdDepartment);
     }
 
-    // All authenticated users can view departments
+    // GET ALL DEPARTMENTS - AUTHENTICATED USERS
     @GetMapping
     @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
     public ResponseEntity<List<Department>> getAllDepartments() {
 
-        return ResponseEntity.ok(
-                departmentService.getAllDepartments()
-        );
+        List<Department> departments =
+                departmentService.getAllDepartments();
+
+        return ResponseEntity.ok(departments);
     }
 
-    // All authenticated users can view a department by ID
+    // GET DEPARTMENT BY ID - AUTHENTICATED USERS
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
     public ResponseEntity<Department> getDepartmentById(
@@ -51,11 +53,23 @@ public class DepartmentController {
 
         return departmentService.getDepartmentById(id)
                 .map(ResponseEntity::ok)
-                .map(response -> ResponseEntity.ok(response.getBody()))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    // Only ADMIN can delete departments
+    // UPDATE DEPARTMENT - ADMIN ONLY
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Department> updateDepartment(
+            @PathVariable Long id,
+            @RequestBody Department department) {
+
+        Department updatedDepartment =
+                departmentService.updateDepartment(id, department);
+
+        return ResponseEntity.ok(updatedDepartment);
+    }
+
+    // DELETE DEPARTMENT - ADMIN ONLY (SOFT DELETE)
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteDepartment(
