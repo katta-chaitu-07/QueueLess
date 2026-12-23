@@ -1,4 +1,3 @@
-
 package com.queueless.backend.entity;
 
 import jakarta.persistence.*;
@@ -11,9 +10,10 @@ public class Queue {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long queueId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 100)
     private String queueName;
 
+    @Column(length = 500)
     private String description;
 
     @Column(nullable = false)

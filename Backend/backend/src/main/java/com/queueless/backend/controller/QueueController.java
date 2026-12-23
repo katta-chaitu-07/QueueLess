@@ -1,9 +1,9 @@
-
 package com.queueless.backend.controller;
-
 import com.queueless.backend.dto.CreateQueueRequest;
 import com.queueless.backend.dto.QueueResponse;
 import com.queueless.backend.service.QueueService;
+
+import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,14 +26,14 @@ public class QueueController {
     @PostMapping
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<QueueResponse> createQueue(
-            @RequestBody CreateQueueRequest request) {
+            @Valid @RequestBody CreateQueueRequest request) {
 
         QueueResponse queue = queueService.createQueue(request);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(queue);
     }
 
-    // All authenticated roles can view all queues
+    // All authenticated roles can view active queues
     @GetMapping
     @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
     public ResponseEntity<List<QueueResponse>> getAllQueues() {
@@ -41,7 +41,7 @@ public class QueueController {
         return ResponseEntity.ok(queueService.getAllQueues());
     }
 
-    // All authenticated roles can view a queue by ID
+    // Get an active queue by ID
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
     public ResponseEntity<QueueResponse> getQueueById(
@@ -52,7 +52,7 @@ public class QueueController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    // All authenticated roles can view queues by department
+    // Get active queues by department
     @GetMapping("/department/{departmentId}")
     @PreAuthorize("hasAnyRole('STUDENT', 'STAFF', 'ADMIN')")
     public ResponseEntity<List<QueueResponse>> getQueuesByDepartment(

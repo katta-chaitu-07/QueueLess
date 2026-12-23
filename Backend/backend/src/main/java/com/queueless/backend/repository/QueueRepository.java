@@ -1,4 +1,3 @@
-
 package com.queueless.backend.repository;
 
 import com.queueless.backend.entity.Queue;
@@ -15,11 +14,20 @@ import java.util.Optional;
 
 public interface QueueRepository extends JpaRepository<Queue, Long> {
 
-    // Find all queues belonging to a department
-    List<Queue> findByDepartmentDepartmentId(Long departmentId);
+    // Find all active queues
+    List<Queue> findByActiveTrue();
+
+    // Find active queues belonging to a department
+    List<Queue> findByDepartmentDepartmentIdAndActiveTrue(Long departmentId);
 
     // Check whether a queue name already exists
-    boolean existsByQueueName(String queueName);
+    boolean existsByQueueNameIgnoreCase(String queueName);
+
+    // Check duplicate queue name within the same department
+    boolean existsByQueueNameIgnoreCaseAndDepartmentDepartmentId(
+            String queueName,
+            Long departmentId
+    );
 
     // Lock a queue while processing its next ticket
     @Lock(LockModeType.PESSIMISTIC_WRITE)
