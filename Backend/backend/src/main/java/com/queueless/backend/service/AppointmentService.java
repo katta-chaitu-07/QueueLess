@@ -27,15 +27,18 @@ public class AppointmentService {
     private final AppointmentRepository appointmentRepository;
     private final DepartmentRepository departmentRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public AppointmentService(
             AppointmentRepository appointmentRepository,
             DepartmentRepository departmentRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            NotificationService notificationService) {
 
         this.appointmentRepository = appointmentRepository;
         this.departmentRepository = departmentRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     // CREATE APPOINTMENT
@@ -270,9 +273,34 @@ public class AppointmentService {
 
         appointment.setStatus(newStatus);
 
-        return convertToResponse(
-                appointmentRepository.save(appointment)
-        );
+        Appointment savedAppointment =
+                appointmentRepository.save(appointment);
+
+        // Notify student when appointment is confirmed or rejected
+        if (newStatus == AppointmentStatus.CONFIRMED) {
+
+            notificationService.createNotification(
+                    savedAppointment.getStudent().getCollegePin(),
+                    "Appointment Confirmed",
+                    "Your appointment with "
+                            + savedAppointment.getDepartment().getDepartmentName()
+                            + " has been confirmed.",
+                    "APPOINTMENT"
+            );
+
+        } else if (newStatus == AppointmentStatus.REJECTED) {
+
+            notificationService.createNotification(
+                    savedAppointment.getStudent().getCollegePin(),
+                    "Appointment Rejected",
+                    "Your appointment with "
+                            + savedAppointment.getDepartment().getDepartmentName()
+                            + " has been rejected.",
+                    "APPOINTMENT"
+            );
+        }
+
+        return convertToResponse(savedAppointment);
     }
 
     // CANCEL APPOINTMENT
@@ -320,9 +348,20 @@ public class AppointmentService {
 
         appointment.setStatus(AppointmentStatus.CANCELLED);
 
-        return convertToResponse(
-                appointmentRepository.save(appointment)
+        Appointment savedAppointment =
+                appointmentRepository.save(appointment);
+
+        // Notify student about successful cancellation
+        notificationService.createNotification(
+                savedAppointment.getStudent().getCollegePin(),
+                "Appointment Cancelled",
+                "Your appointment with "
+                        + savedAppointment.getDepartment().getDepartmentName()
+                        + " has been cancelled successfully.",
+                "APPOINTMENT"
         );
+
+        return convertToResponse(savedAppointment);
     }
 
     // CONVERT ENTITY TO DTO

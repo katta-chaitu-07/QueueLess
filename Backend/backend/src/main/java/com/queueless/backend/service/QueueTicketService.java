@@ -25,15 +25,18 @@ public class QueueTicketService {
     private final QueueTicketRepository queueTicketRepository;
     private final QueueRepository queueRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public QueueTicketService(
             QueueTicketRepository queueTicketRepository,
             QueueRepository queueRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            NotificationService notificationService) {
 
         this.queueTicketRepository = queueTicketRepository;
         this.queueRepository = queueRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     // CREATE TICKET
@@ -158,9 +161,20 @@ public class QueueTicketService {
 
         nextTicket.setStatus(TicketStatus.SERVING);
 
-        return convertToResponse(
-                queueTicketRepository.save(nextTicket)
+        QueueTicket savedTicket =
+                queueTicketRepository.save(nextTicket);
+
+        // Create notification for the student
+        notificationService.createNotification(
+                savedTicket.getUser().getCollegePin(),
+                "Your turn has been called!",
+                "Your ticket " + savedTicket.getTicketNumber()
+                        + " is now being served at "
+                        + savedTicket.getQueue().getQueueName() + ".",
+                "TICKET"
         );
+
+        return convertToResponse(savedTicket);
     }
 
     // SKIP STUDENT
