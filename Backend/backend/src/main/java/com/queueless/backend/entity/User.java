@@ -1,3 +1,4 @@
+
 package com.queueless.backend.entity;
 
 import jakarta.persistence.*;
@@ -25,6 +26,12 @@ public class User {
 
     @Column(nullable = false)
     private String role;
+
+    // Each faculty member can belong to one department.
+    // Students and admins can have a null department.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private Department department;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -85,6 +92,14 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public Department getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(Department department) {
+        this.department = department;
     }
 
     public LocalDateTime getCreatedAt() {
