@@ -105,10 +105,6 @@ function FacultyAppointments() {
         (a) => a.status === "COMPLETED"
     ).length;
 
-    const rejectedCount = appointments.filter(
-        (a) => a.status === "REJECTED"
-    ).length;
-
     const formatDate = (date: string) => {
         if (!date) return "N/A";
 

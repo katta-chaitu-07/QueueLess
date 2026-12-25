@@ -27,7 +27,6 @@ import {
 
 import {
     getDepartmentAppointments,
-    type FacultyAppointment,
 } from "../../services/facultyAppointmentService";
 
 // Existing faculty department
