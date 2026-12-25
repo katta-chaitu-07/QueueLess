@@ -1,77 +1,134 @@
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+
 import {
     Layers,
     Plus,
     Search,
-    Edit,
     Power,
     X,
     Building2,
     FileText,
-    Hash,
-    Ticket
+    Ticket,
+    Loader2
 } from "lucide-react";
+
+import {
+    getAllDepartments
+} from "../../services/departmentService";
+
+import type {
+    Department
+} from "../../services/departmentService";
+
+import {
+    getAllQueues,
+    createQueue,
+    deleteQueue
+} from "../../services/adminQueueService";
+
+import type {
+    QueueResponse
+} from "../../services/adminQueueService";
 
 interface Queue {
     queueId: number;
     queueName: string;
-    description: string;
+    description: string | null;
     departmentId: number;
     departmentName: string;
     active: boolean;
 }
 
+interface QueueFormData {
+    queueName: string;
+    description: string;
+    departmentId: string;
+}
+
 function QueueManagement() {
     const [queues, setQueues] = useState<Queue[]>([]);
+    const [departments, setDepartments] = useState<Department[]>([]);
 
     const [searchTerm, setSearchTerm] = useState("");
     const [showForm, setShowForm] = useState(false);
-    const [editingId, setEditingId] = useState<number | null>(null);
 
-    const [formData, setFormData] = useState({
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [deletingId, setDeletingId] = useState<number | null>(null);
+
+    const [error, setError] = useState("");
+
+    const [formData, setFormData] = useState<QueueFormData>({
         queueName: "",
         description: "",
-        departmentId: "",
-        departmentName: ""
+        departmentId: ""
     });
 
-    const departments = [
-        { departmentId: 1, departmentName: "Examination Cell" },
-        { departmentId: 2, departmentName: "Administration" },
-        { departmentId: 3, departmentName: "Accounts" },
-        { departmentId: 4, departmentName: "Library" },
-        { departmentId: 5, departmentName: "Academic Affairs" },
-        { departmentId: 6, departmentName: "Student Services" }
-    ];
+    // LOAD QUEUES AND DEPARTMENTS
+    const loadData = useCallback(async () => {
+        try {
+            setError("");
 
+            const [queueData, departmentData] = await Promise.all([
+                getAllQueues(),
+                getAllDepartments()
+            ]);
+
+            setDepartments(departmentData);
+
+            const departmentMap = new Map(
+                departmentData.map((department) => [
+                    department.departmentId,
+                    department.departmentName
+                ])
+            );
+
+            const mappedQueues: Queue[] = queueData.map(
+                (queue: QueueResponse) => ({
+                    queueId: queue.queueId,
+                    queueName: queue.queueName,
+                    description: queue.description,
+                    departmentId: queue.departmentId,
+                    departmentName:
+                        departmentMap.get(queue.departmentId) ??
+                        "Unknown Department",
+                    active: queue.active
+                })
+            );
+
+            setQueues(mappedQueues);
+
+        } catch (err) {
+            console.error("Failed to load queue data:", err);
+            setError("Failed to load queues and departments.");
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    // SEARCH
     const filteredQueues = queues.filter((queue) =>
-        `${queue.queueName} ${queue.departmentName} ${queue.description}`
+        `${queue.queueName} ${queue.departmentName} ${queue.description ?? ""}`
             .toLowerCase()
             .includes(searchTerm.toLowerCase())
     );
 
-    const activeCount = queues.filter((queue) => queue.active).length;
-    const inactiveCount = queues.length - activeCount;
+    // STATISTICS
+    const departmentsServed = new Set(
+        queues.map((queue) => queue.departmentId)
+    ).size;
 
+    // FORM CHANGE
     const handleChange = (
-        e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+        e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
     ) => {
         const { name, value } = e.target;
-
-        if (name === "departmentId") {
-            const selectedDepartment = departments.find(
-                (department) => department.departmentId === Number(value)
-            );
-
-            setFormData((previous) => ({
-                ...previous,
-                departmentId: value,
-                departmentName: selectedDepartment?.departmentName ?? ""
-            }));
-
-            return;
-        }
 
         setFormData((previous) => ({
             ...previous,
@@ -79,71 +136,69 @@ function QueueManagement() {
         }));
     };
 
+    // RESET FORM
     const resetForm = () => {
         setFormData({
             queueName: "",
             description: "",
-            departmentId: "",
-            departmentName: ""
+            departmentId: ""
         });
 
-        setEditingId(null);
         setShowForm(false);
+        setError("");
     };
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    // CREATE QUEUE
+    const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
-        if (editingId !== null) {
-            setQueues((previous) =>
-                previous.map((queue) =>
-                    queue.queueId === editingId
-                        ? {
-                            ...queue,
-                            queueName: formData.queueName.trim(),
-                            description: formData.description.trim(),
-                            departmentId: Number(formData.departmentId),
-                            departmentName: formData.departmentName
-                        }
-                        : queue
-                )
-            );
-        } else {
-            const newQueue: Queue = {
-                queueId: Date.now(),
-                queueName: formData.queueName.trim(),
-                description: formData.description.trim(),
-                departmentId: Number(formData.departmentId),
-                departmentName: formData.departmentName,
-                active: true
-            };
-
-            setQueues((previous) => [...previous, newQueue]);
+        if (!formData.departmentId) {
+            setError("Please select a department.");
+            return;
         }
 
-        resetForm();
+        try {
+            setSaving(true);
+            setError("");
+
+            await createQueue({
+                queueName: formData.queueName.trim(),
+                description: formData.description.trim(),
+                departmentId: Number(formData.departmentId)
+            });
+
+            resetForm();
+            await loadData();
+
+        } catch (err) {
+            console.error("Failed to create queue:", err);
+            setError("Failed to create queue. Please try again.");
+        } finally {
+            setSaving(false);
+        }
     };
 
-    const handleEdit = (queue: Queue) => {
-        setFormData({
-            queueName: queue.queueName,
-            description: queue.description,
-            departmentId: String(queue.departmentId),
-            departmentName: queue.departmentName
-        });
-
-        setEditingId(queue.queueId);
-        setShowForm(true);
-    };
-
-    const toggleStatus = (queueId: number) => {
-        setQueues((previous) =>
-            previous.map((queue) =>
-                queue.queueId === queueId
-                    ? { ...queue, active: !queue.active }
-                    : queue
-            )
+    // DEACTIVATE QUEUE
+    const handleDelete = async (queueId: number) => {
+        const confirmed = window.confirm(
+            "Are you sure you want to deactivate this queue?"
         );
+
+        if (!confirmed) return;
+
+        try {
+            setDeletingId(queueId);
+            setError("");
+
+            await deleteQueue(queueId);
+            await loadData();
+
+        } catch (err) {
+            console.error("Failed to deactivate queue:", err);
+            setError("Failed to deactivate queue.");
+        } finally {
+            setDeletingId(null);
+        }
     };
 
     return (
@@ -163,7 +218,10 @@ function QueueManagement() {
                 </div>
 
                 <button
-                    onClick={() => setShowForm(true)}
+                    onClick={() => {
+                        setError("");
+                        setShowForm(true);
+                    }}
                     className="flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
                 >
                     <Plus size={18} />
@@ -174,27 +232,41 @@ function QueueManagement() {
 
             <main className="space-y-7 p-5 sm:p-7 lg:p-10">
 
+                {/* ERROR MESSAGE */}
+                {error && (
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                        <span>{error}</span>
+
+                        <button
+                            onClick={() => setError("")}
+                            className="font-semibold"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+                )}
+
                 {/* STATISTICS */}
                 <section className="grid grid-cols-1 gap-5 sm:grid-cols-3">
 
                     <StatCard
-                        title="Total Queues"
+                        title="Total Active Queues"
                         value={queues.length}
                         icon={<Layers size={23} />}
                         color="bg-blue-50 text-blue-600"
                     />
 
                     <StatCard
-                        title="Active Queues"
-                        value={activeCount}
+                        title="Departments Served"
+                        value={departmentsServed}
                         icon={<Ticket size={23} />}
                         color="bg-green-50 text-green-600"
                     />
 
                     <StatCard
-                        title="Inactive Queues"
-                        value={inactiveCount}
-                        icon={<Power size={23} />}
+                        title="Available Departments"
+                        value={departments.length}
+                        icon={<Building2 size={23} />}
                         color="bg-orange-50 text-orange-600"
                     />
 
@@ -236,7 +308,22 @@ function QueueManagement() {
                     </div>
 
                     {/* TABLE */}
-                    {filteredQueues.length === 0 ? (
+                    {loading ? (
+
+                        <div className="flex flex-col items-center justify-center px-5 py-16">
+
+                            <Loader2
+                                size={35}
+                                className="animate-spin text-blue-600"
+                            />
+
+                            <p className="mt-4 text-sm text-slate-500">
+                                Loading queues...
+                            </p>
+
+                        </div>
+
+                    ) : filteredQueues.length === 0 ? (
 
                         <div className="px-5 py-16 text-center">
 
@@ -250,7 +337,10 @@ function QueueManagement() {
                             </h3>
 
                             <p className="mt-2 text-sm text-slate-500">
-                                Create a queue to get started.
+                                {searchTerm
+                                    ? "Try a different search term."
+                                    : "Create a queue to get started."
+                                }
                             </p>
 
                         </div>
@@ -308,36 +398,28 @@ function QueueManagement() {
                                             </td>
 
                                             <td className="px-5 py-4">
-                                                <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                                    queue.active
-                                                        ? "bg-green-50 text-green-700"
-                                                        : "bg-red-50 text-red-700"
-                                                }`}>
-                                                    {queue.active ? "Active" : "Inactive"}
+                                                <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+                                                    Active
                                                 </span>
                                             </td>
 
                                             <td className="px-5 py-4">
 
-                                                <div className="flex items-center gap-2">
-
-                                                    <button
-                                                        onClick={() => handleEdit(queue)}
-                                                        title="Edit queue"
-                                                        className="rounded-lg p-2 text-blue-600 hover:bg-blue-50"
-                                                    >
-                                                        <Edit size={17} />
-                                                    </button>
-
-                                                    <button
-                                                        onClick={() => toggleStatus(queue.queueId)}
-                                                        title={queue.active ? "Deactivate" : "Activate"}
-                                                        className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
-                                                    >
+                                                <button
+                                                    onClick={() => handleDelete(queue.queueId)}
+                                                    disabled={deletingId === queue.queueId}
+                                                    title="Deactivate queue"
+                                                    className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                    {deletingId === queue.queueId ? (
+                                                        <Loader2
+                                                            size={17}
+                                                            className="animate-spin"
+                                                        />
+                                                    ) : (
                                                         <Power size={17} />
-                                                    </button>
-
-                                                </div>
+                                                    )}
+                                                </button>
 
                                             </td>
 
@@ -357,7 +439,7 @@ function QueueManagement() {
 
             </main>
 
-            {/* CREATE / EDIT MODAL */}
+            {/* CREATE QUEUE MODAL */}
             {showForm && (
 
                 <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
@@ -368,10 +450,7 @@ function QueueManagement() {
 
                             <div>
                                 <h2 className="text-lg font-bold text-slate-800">
-                                    {editingId !== null
-                                        ? "Edit Queue"
-                                        : "Create Queue"
-                                    }
+                                    Create Queue
                                 </h2>
 
                                 <p className="mt-1 text-sm text-slate-500">
@@ -398,6 +477,7 @@ function QueueManagement() {
 
                                 <input
                                     required
+                                    maxLength={100}
                                     name="queueName"
                                     value={formData.queueName}
                                     onChange={handleChange}
@@ -419,7 +499,9 @@ function QueueManagement() {
                                     onChange={handleChange}
                                     className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
                                 >
-                                    <option value="">Select department</option>
+                                    <option value="">
+                                        Select department
+                                    </option>
 
                                     {departments.map((department) => (
                                         <option
@@ -430,6 +512,12 @@ function QueueManagement() {
                                         </option>
                                     ))}
                                 </select>
+
+                                {departments.length === 0 && (
+                                    <p className="mt-2 text-xs text-orange-600">
+                                        No active departments available. Create a department first.
+                                    </p>
+                                )}
                             </div>
 
                             <div>
@@ -440,6 +528,7 @@ function QueueManagement() {
 
                                 <textarea
                                     name="description"
+                                    maxLength={500}
                                     value={formData.description}
                                     onChange={handleChange}
                                     rows={4}
@@ -453,6 +542,7 @@ function QueueManagement() {
                                 <button
                                     type="button"
                                     onClick={resetForm}
+                                    disabled={saving}
                                     className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                                 >
                                     Cancel
@@ -460,12 +550,17 @@ function QueueManagement() {
 
                                 <button
                                     type="submit"
-                                    className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                                    disabled={saving || departments.length === 0}
+                                    className="flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
-                                    {editingId !== null
-                                        ? "Save Changes"
-                                        : "Create Queue"
-                                    }
+                                    {saving && (
+                                        <Loader2
+                                            size={16}
+                                            className="animate-spin"
+                                        />
+                                    )}
+
+                                    {saving ? "Creating..." : "Create Queue"}
                                 </button>
 
                             </div>

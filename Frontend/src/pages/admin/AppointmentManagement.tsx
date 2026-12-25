@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     ArrowLeft,
@@ -9,20 +9,15 @@ import {
     User,
     Building2,
     ClipboardList,
+    RefreshCw,
 } from "lucide-react";
 
-interface Appointment {
-    id: number;
-    studentPin: string;
-    studentName: string;
-    departmentId: number;
-    departmentName: string;
-    appointmentDate: string;
-    appointmentTime: string;
-    reason: string;
-    status: string;
-    createdAt: string;
-}
+import {
+    getAllAppointments,
+    updateAppointmentStatus,
+    type Appointment,
+    type AppointmentStatus,
+} from "../../services/adminAppointmentService";
 
 const statusOptions = [
     "ALL",
@@ -36,11 +31,64 @@ const statusOptions = [
 function AppointmentManagement() {
     const navigate = useNavigate();
 
-    // Temporary local state. Backend integration will be done later.
-    const [appointments] = useState<Appointment[]>([]);
-
+    const [appointments, setAppointments] = useState<Appointment[]>([]);
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("ALL");
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [updatingId, setUpdatingId] = useState<number | null>(null);
+
+    const fetchAppointments = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError("");
+
+            const data = await getAllAppointments();
+            setAppointments(data);
+        } catch (err: unknown) {
+            console.error("Failed to load appointments:", err);
+            setError(
+                "Unable to load appointments. Please check the backend connection and try again."
+            );
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void fetchAppointments();
+    }, [fetchAppointments]);
+
+    const handleStatusUpdate = async (
+        appointmentId: number,
+        status: AppointmentStatus
+    ) => {
+        try {
+            setUpdatingId(appointmentId);
+            setError("");
+
+            const updatedAppointment = await updateAppointmentStatus(
+                appointmentId,
+                status
+            );
+
+            setAppointments((previous) =>
+                previous.map((appointment) =>
+                    appointment.id === appointmentId
+                        ? updatedAppointment
+                        : appointment
+                )
+            );
+        } catch (err: unknown) {
+            console.error("Failed to update appointment:", err);
+            setError(
+                "Unable to update appointment status. Please try again."
+            );
+        } finally {
+            setUpdatingId(null);
+        }
+    };
 
     const filteredAppointments = useMemo(() => {
         return appointments.filter((appointment) => {
@@ -54,14 +102,14 @@ function AppointmentManagement() {
 
             const matchesStatus =
                 selectedStatus === "ALL" ||
-                appointment.status.toUpperCase() === selectedStatus;
+                appointment.status === selectedStatus;
 
             return matchesSearch && matchesStatus;
         });
     }, [appointments, searchTerm, selectedStatus]);
 
     const getStatusStyle = (status: string) => {
-        switch (status.toUpperCase()) {
+        switch (status) {
             case "PENDING":
                 return "bg-yellow-100 text-yellow-700";
             case "CONFIRMED":
@@ -83,8 +131,7 @@ function AppointmentManagement() {
         }
 
         return appointments.filter(
-            (appointment) =>
-                appointment.status.toUpperCase() === status
+            (appointment) => appointment.status === status
         ).length;
     };
 
@@ -101,7 +148,7 @@ function AppointmentManagement() {
                         <ArrowLeft size={22} />
                     </button>
 
-                    <div>
+                    <div className="flex-1">
                         <h1 className="text-2xl font-bold text-gray-800">
                             Appointment Management
                         </h1>
@@ -109,10 +156,36 @@ function AppointmentManagement() {
                             Monitor and manage student appointments
                         </p>
                     </div>
+
+                    <button
+                        onClick={() => void fetchAppointments()}
+                        disabled={loading}
+                        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                        <RefreshCw
+                            size={17}
+                            className={loading ? "animate-spin" : ""}
+                        />
+                        Refresh
+                    </button>
                 </div>
             </header>
 
             <main className="max-w-7xl mx-auto p-6">
+
+                {/* Error */}
+                {error && (
+                    <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <p className="text-sm">{error}</p>
+
+                        <button
+                            onClick={() => void fetchAppointments()}
+                            className="font-semibold text-sm underline"
+                        >
+                            Retry
+                        </button>
+                    </div>
+                )}
 
                 {/* Statistics */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-7">
@@ -123,7 +196,7 @@ function AppointmentManagement() {
                             <CalendarDays className="text-blue-600" />
                         </div>
                         <h2 className="text-3xl font-bold mt-3 text-gray-800">
-                            {appointments.length}
+                            {loading ? "..." : appointments.length}
                         </h2>
                     </div>
 
@@ -133,7 +206,7 @@ function AppointmentManagement() {
                             <Clock className="text-yellow-600" />
                         </div>
                         <h2 className="text-3xl font-bold mt-3 text-gray-800">
-                            {countByStatus("PENDING")}
+                            {loading ? "..." : countByStatus("PENDING")}
                         </h2>
                     </div>
 
@@ -143,7 +216,7 @@ function AppointmentManagement() {
                             <ClipboardList className="text-blue-600" />
                         </div>
                         <h2 className="text-3xl font-bold mt-3 text-gray-800">
-                            {countByStatus("CONFIRMED")}
+                            {loading ? "..." : countByStatus("CONFIRMED")}
                         </h2>
                     </div>
 
@@ -153,7 +226,7 @@ function AppointmentManagement() {
                             <User className="text-green-600" />
                         </div>
                         <h2 className="text-3xl font-bold mt-3 text-gray-800">
-                            {countByStatus("COMPLETED")}
+                            {loading ? "..." : countByStatus("COMPLETED")}
                         </h2>
                     </div>
 
@@ -219,6 +292,7 @@ function AppointmentManagement() {
                                     <th className="px-5 py-4">Date & Time</th>
                                     <th className="px-5 py-4">Reason</th>
                                     <th className="px-5 py-4">Status</th>
+                                    <th className="px-5 py-4">Actions</th>
                                 </tr>
                             </thead>
 
@@ -229,7 +303,6 @@ function AppointmentManagement() {
                                         key={appointment.id}
                                         className="hover:bg-gray-50"
                                     >
-
                                         <td className="px-5 py-4 font-medium text-gray-800">
                                             #{appointment.id}
                                         </td>
@@ -275,6 +348,66 @@ function AppointmentManagement() {
                                             </span>
                                         </td>
 
+                                        <td className="px-5 py-4">
+                                            {appointment.status === "PENDING" && (
+                                                <div className="flex flex-col gap-2">
+                                                    <button
+                                                        disabled={updatingId === appointment.id}
+                                                        onClick={() =>
+                                                            void handleStatusUpdate(
+                                                                appointment.id,
+                                                                "CONFIRMED"
+                                                            )
+                                                        }
+                                                        className="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50"
+                                                    >
+                                                        Approve
+                                                    </button>
+
+                                                    <button
+                                                        disabled={updatingId === appointment.id}
+                                                        onClick={() =>
+                                                            void handleStatusUpdate(
+                                                                appointment.id,
+                                                                "REJECTED"
+                                                            )
+                                                        }
+                                                        className="text-sm font-medium text-red-600 hover:text-red-800 disabled:opacity-50"
+                                                    >
+                                                        Reject
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            {appointment.status === "CONFIRMED" && (
+                                                <button
+                                                    disabled={updatingId === appointment.id}
+                                                    onClick={() =>
+                                                        void handleStatusUpdate(
+                                                            appointment.id,
+                                                            "COMPLETED"
+                                                        )
+                                                    }
+                                                    className="text-sm font-medium text-green-600 hover:text-green-800 disabled:opacity-50"
+                                                >
+                                                    Mark Completed
+                                                </button>
+                                            )}
+
+                                            {updatingId === appointment.id && (
+                                                <p className="text-xs text-gray-500 mt-1">
+                                                    Updating...
+                                                </p>
+                                            )}
+
+                                            {(appointment.status === "REJECTED" ||
+                                                appointment.status === "COMPLETED" ||
+                                                appointment.status === "CANCELLED") && (
+                                                <span className="text-xs text-gray-400">
+                                                    No actions
+                                                </span>
+                                            )}
+                                        </td>
                                     </tr>
                                 ))}
 
@@ -282,7 +415,17 @@ function AppointmentManagement() {
 
                         </table>
 
-                        {filteredAppointments.length === 0 && (
+                        {loading && (
+                            <div className="text-center py-14 text-gray-500">
+                                <RefreshCw
+                                    size={30}
+                                    className="mx-auto animate-spin mb-3"
+                                />
+                                Loading appointments...
+                            </div>
+                        )}
+
+                        {!loading && filteredAppointments.length === 0 && (
                             <div className="text-center py-14">
                                 <CalendarDays
                                     size={42}

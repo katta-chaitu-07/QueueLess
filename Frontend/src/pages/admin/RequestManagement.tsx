@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     ArrowLeft,
@@ -12,16 +12,8 @@ import {
     User,
 } from "lucide-react";
 
-interface ServiceRequest {
-    id: number;
-    studentPin: string;
-    studentName: string;
-    departmentName: string;
-    requestTitle: string;
-    description: string;
-    status: string;
-    createdAt: string;
-}
+import adminRequestService from "../../services/adminRequestService";
+import type { ServiceRequest } from "../../services/adminRequestService";
 
 const statusOptions = [
     "ALL",
@@ -34,11 +26,54 @@ const statusOptions = [
 function RequestManagement() {
     const navigate = useNavigate();
 
-    // Temporary local state. Backend integration will be done later.
-    const [requests] = useState<ServiceRequest[]>([]);
-
+    const [requests, setRequests] = useState<ServiceRequest[]>([]);
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("ALL");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [updatingId, setUpdatingId] = useState<number | null>(null);
+
+    const fetchRequests = useCallback(async () => {
+        try {
+            setError("");
+
+            const data = await adminRequestService.getAllRequests();
+            setRequests(data);
+        } catch (err: any) {
+            setError(
+                err.response?.data?.message ||
+                err.response?.data?.detail ||
+                "Failed to load student requests."
+            );
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchRequests();
+    }, [fetchRequests]);
+
+    const handleStatusUpdate = async (
+        requestId: number,
+        status: ServiceRequest["status"]
+    ) => {
+        try {
+            setUpdatingId(requestId);
+            setError("");
+
+            await adminRequestService.updateRequestStatus(requestId, status);
+            await fetchRequests();
+        } catch (err: any) {
+            setError(
+                err.response?.data?.message ||
+                err.response?.data?.detail ||
+                "Failed to update request status."
+            );
+        } finally {
+            setUpdatingId(null);
+        }
+    };
 
     const filteredRequests = useMemo(() => {
         return requests.filter((request) => {
@@ -49,11 +84,11 @@ function RequestManagement() {
                 request.studentPin.toLowerCase().includes(search) ||
                 request.departmentName.toLowerCase().includes(search) ||
                 request.requestTitle.toLowerCase().includes(search) ||
-                String(request.id).includes(search);
+                String(request.requestId).includes(search);
 
             const matchesStatus =
                 selectedStatus === "ALL" ||
-                request.status.toUpperCase() === selectedStatus;
+                request.status === selectedStatus;
 
             return matchesSearch && matchesStatus;
         });
@@ -65,12 +100,12 @@ function RequestManagement() {
         }
 
         return requests.filter(
-            (request) => request.status.toUpperCase() === status
+            (request) => request.status === status
         ).length;
     };
 
     const getStatusStyle = (status: string) => {
-        switch (status.toUpperCase()) {
+        switch (status) {
             case "PENDING":
                 return "bg-yellow-100 text-yellow-700";
             case "APPROVED":
@@ -82,6 +117,10 @@ function RequestManagement() {
             default:
                 return "bg-gray-100 text-gray-700";
         }
+    };
+
+    const formatDate = (date: string) => {
+        return new Date(date).toLocaleString();
     };
 
     return (
@@ -109,6 +148,13 @@ function RequestManagement() {
             </header>
 
             <main className="max-w-7xl mx-auto p-6">
+
+                {/* Error Message */}
+                {error && (
+                    <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-4 mb-6">
+                        {error}
+                    </div>
+                )}
 
                 {/* Statistics */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-7">
@@ -157,7 +203,6 @@ function RequestManagement() {
 
                 {/* Search and Filter */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
-
                     <div className="flex flex-col lg:flex-row gap-4">
 
                         <div className="relative flex-1">
@@ -188,7 +233,6 @@ function RequestManagement() {
                         </select>
 
                     </div>
-
                 </div>
 
                 {/* Requests Table */}
@@ -204,7 +248,6 @@ function RequestManagement() {
                     </div>
 
                     <div className="overflow-x-auto">
-
                         <table className="w-full text-left">
 
                             <thead className="bg-gray-50 text-gray-600 text-sm">
@@ -215,19 +258,18 @@ function RequestManagement() {
                                     <th className="px-5 py-4">Request Details</th>
                                     <th className="px-5 py-4">Created At</th>
                                     <th className="px-5 py-4">Status</th>
+                                    <th className="px-5 py-4">Actions</th>
                                 </tr>
                             </thead>
 
                             <tbody className="divide-y divide-gray-100">
-
                                 {filteredRequests.map((request) => (
                                     <tr
-                                        key={request.id}
+                                        key={request.requestId}
                                         className="hover:bg-gray-50"
                                     >
-
                                         <td className="px-5 py-4 font-medium text-gray-800">
-                                            #{request.id}
+                                            #{request.requestId}
                                         </td>
 
                                         <td className="px-5 py-4">
@@ -256,27 +298,83 @@ function RequestManagement() {
                                         </td>
 
                                         <td className="px-5 py-4 text-sm text-gray-600">
-                                            {request.createdAt}
+                                            {formatDate(request.createdAt)}
                                         </td>
 
                                         <td className="px-5 py-4">
                                             <span
-                                                className={`px-3 py-1 rounded-full text-xs font-semibold ${getStatusStyle(
-                                                    request.status
-                                                )}`}
+                                                className={`px-3 py-1 rounded-full text-xs font-semibold ${getStatusStyle(request.status)}`}
                                             >
                                                 {request.status}
                                             </span>
                                         </td>
 
+                                        <td className="px-5 py-4">
+                                            <div className="flex flex-col gap-2 min-w-28">
+
+                                                {request.status === "PENDING" && (
+                                                    <>
+                                                        <button
+                                                            disabled={updatingId === request.requestId}
+                                                            onClick={() =>
+                                                                handleStatusUpdate(request.requestId, "APPROVED")
+                                                            }
+                                                            className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs hover:bg-blue-700 disabled:opacity-50"
+                                                        >
+                                                            Approve
+                                                        </button>
+
+                                                        <button
+                                                            disabled={updatingId === request.requestId}
+                                                            onClick={() =>
+                                                                handleStatusUpdate(request.requestId, "REJECTED")
+                                                            }
+                                                            className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs hover:bg-red-700 disabled:opacity-50"
+                                                        >
+                                                            Reject
+                                                        </button>
+                                                    </>
+                                                )}
+
+                                                {request.status === "APPROVED" && (
+                                                    <button
+                                                        disabled={updatingId === request.requestId}
+                                                        onClick={() =>
+                                                            handleStatusUpdate(request.requestId, "COMPLETED")
+                                                        }
+                                                        className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs hover:bg-green-700 disabled:opacity-50"
+                                                    >
+                                                        Mark Completed
+                                                    </button>
+                                                )}
+
+                                                {updatingId === request.requestId && (
+                                                    <span className="text-xs text-gray-500">
+                                                        Updating...
+                                                    </span>
+                                                )}
+
+                                                {(request.status === "REJECTED" ||
+                                                    request.status === "COMPLETED") && (
+                                                    <span className="text-xs text-gray-400">
+                                                        No actions available
+                                                    </span>
+                                                )}
+
+                                            </div>
+                                        </td>
                                     </tr>
                                 ))}
-
                             </tbody>
-
                         </table>
 
-                        {filteredRequests.length === 0 && (
+                        {loading && (
+                            <div className="text-center py-14 text-gray-500">
+                                Loading student requests...
+                            </div>
+                        )}
+
+                        {!loading && filteredRequests.length === 0 && (
                             <div className="text-center py-14">
                                 <User
                                     size={42}
@@ -294,7 +392,6 @@ function RequestManagement() {
                         )}
 
                     </div>
-
                 </div>
 
             </main>

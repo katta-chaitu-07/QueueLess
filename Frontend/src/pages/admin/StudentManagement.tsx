@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     ArrowLeft,
@@ -11,22 +11,41 @@ import {
     Phone,
 } from "lucide-react";
 
-interface Student {
-    collegePin: string;
-    fullName: string;
-    email: string;
-    phone: string;
-    active: boolean;
-}
+import {
+    getAllStudents,
+    type Student,
+} from "../../services/studentService";
 
 function StudentManagement() {
     const navigate = useNavigate();
 
-    // Temporary local state. Backend integration will be done later.
-    const [students] = useState<Student[]>([]);
-
+    const [students, setStudents] = useState<Student[]>([]);
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("ALL");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const fetchStudents = async () => {
+        try {
+            setLoading(true);
+            setError("");
+
+            const data = await getAllStudents();
+            setStudents(data);
+        } catch (err: any) {
+            console.error("Failed to load students:", err);
+            setError(
+                err.response?.data?.message ||
+                "Unable to load student records. Please try again."
+            );
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchStudents();
+    }, []);
 
     const filteredStudents = useMemo(() => {
         return students.filter((student) => {
@@ -36,7 +55,7 @@ function StudentManagement() {
                 student.fullName.toLowerCase().includes(search) ||
                 student.collegePin.toLowerCase().includes(search) ||
                 student.email.toLowerCase().includes(search) ||
-                student.phone.toLowerCase().includes(search);
+                (student.phone || "").toLowerCase().includes(search);
 
             const matchesStatus =
                 selectedStatus === "ALL" ||
@@ -47,13 +66,14 @@ function StudentManagement() {
         });
     }, [students, searchTerm, selectedStatus]);
 
-    const activeCount = students.filter((student) => student.active).length;
+    const activeCount = students.filter(
+        (student) => student.active
+    ).length;
+
     const inactiveCount = students.length - activeCount;
 
     return (
         <div className="min-h-screen bg-gray-100">
-
-            {/* Header */}
             <header className="bg-white border-b border-gray-200 px-6 py-5">
                 <div className="max-w-7xl mx-auto flex items-center gap-4">
                     <button
@@ -75,10 +95,7 @@ function StudentManagement() {
             </header>
 
             <main className="max-w-7xl mx-auto p-6">
-
-                {/* Statistics */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-7">
-
                     <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
                         <div className="flex justify-between items-center">
                             <p className="text-sm text-gray-500">Total Students</p>
@@ -108,19 +125,15 @@ function StudentManagement() {
                             {inactiveCount}
                         </h2>
                     </div>
-
                 </div>
 
-                {/* Search and Filter */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
                     <div className="flex flex-col lg:flex-row gap-4">
-
                         <div className="relative flex-1">
                             <Search
                                 size={19}
                                 className="absolute left-3 top-3 text-gray-400"
                             />
-
                             <input
                                 type="text"
                                 value={searchTerm}
@@ -139,13 +152,10 @@ function StudentManagement() {
                             <option value="ACTIVE">Active Students</option>
                             <option value="INACTIVE">Inactive Students</option>
                         </select>
-
                     </div>
                 </div>
 
-                {/* Student Table */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-
                     <div className="p-5 border-b border-gray-200">
                         <h2 className="text-lg font-semibold text-gray-800">
                             Registered Students
@@ -155,84 +165,90 @@ function StudentManagement() {
                         </p>
                     </div>
 
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left">
-
-                            <thead className="bg-gray-50 text-gray-600 text-sm">
-                                <tr>
-                                    <th className="px-5 py-4">Student</th>
-                                    <th className="px-5 py-4">College PIN</th>
-                                    <th className="px-5 py-4">Email</th>
-                                    <th className="px-5 py-4">Phone</th>
-                                    <th className="px-5 py-4">Status</th>
-                                </tr>
-                            </thead>
-
-                            <tbody className="divide-y divide-gray-100">
-                                {filteredStudents.map((student) => (
-                                    <tr
-                                        key={student.collegePin}
-                                        className="hover:bg-gray-50"
-                                    >
-                                        <td className="px-5 py-4 font-medium text-gray-800">
-                                            {student.fullName}
-                                        </td>
-
-                                        <td className="px-5 py-4 text-gray-600">
-                                            {student.collegePin}
-                                        </td>
-
-                                        <td className="px-5 py-4">
-                                            <div className="flex items-center gap-2 text-gray-600">
-                                                <Mail size={15} />
-                                                {student.email}
-                                            </div>
-                                        </td>
-
-                                        <td className="px-5 py-4">
-                                            <div className="flex items-center gap-2 text-gray-600">
-                                                <Phone size={15} />
-                                                {student.phone}
-                                            </div>
-                                        </td>
-
-                                        <td className="px-5 py-4">
-                                            <span
-                                                className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                                                    student.active
-                                                        ? "bg-green-100 text-green-700"
-                                                        : "bg-red-100 text-red-700"
-                                                }`}
-                                            >
-                                                {student.active ? "ACTIVE" : "INACTIVE"}
-                                            </span>
-                                        </td>
+                    {loading ? (
+                        <div className="text-center py-14 text-gray-500">
+                            Loading student records...
+                        </div>
+                    ) : error ? (
+                        <div className="text-center py-14">
+                            <p className="text-red-600 mb-4">{error}</p>
+                            <button
+                                onClick={fetchStudents}
+                                className="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700"
+                            >
+                                Retry
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead className="bg-gray-50 text-gray-600 text-sm">
+                                    <tr>
+                                        <th className="px-5 py-4">Student</th>
+                                        <th className="px-5 py-4">College PIN</th>
+                                        <th className="px-5 py-4">Email</th>
+                                        <th className="px-5 py-4">Phone</th>
+                                        <th className="px-5 py-4">Status</th>
                                     </tr>
-                                ))}
-                            </tbody>
+                                </thead>
 
-                        </table>
+                                <tbody className="divide-y divide-gray-100">
+                                    {filteredStudents.map((student) => (
+                                        <tr
+                                            key={student.collegePin}
+                                            className="hover:bg-gray-50"
+                                        >
+                                            <td className="px-5 py-4 font-medium text-gray-800">
+                                                {student.fullName}
+                                            </td>
+                                            <td className="px-5 py-4 text-gray-600">
+                                                {student.collegePin}
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                <div className="flex items-center gap-2 text-gray-600">
+                                                    <Mail size={15} />
+                                                    {student.email}
+                                                </div>
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                <div className="flex items-center gap-2 text-gray-600">
+                                                    <Phone size={15} />
+                                                    {student.phone || "Not provided"}
+                                                </div>
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                <span
+                                                    className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                                                        student.active
+                                                            ? "bg-green-100 text-green-700"
+                                                            : "bg-red-100 text-red-700"
+                                                    }`}
+                                                >
+                                                    {student.active ? "ACTIVE" : "INACTIVE"}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
 
-                        {filteredStudents.length === 0 && (
-                            <div className="text-center py-14">
-                                <Users
-                                    size={42}
-                                    className="mx-auto text-gray-300 mb-3"
-                                />
-
-                                <h3 className="text-gray-700 font-semibold">
-                                    No students found
-                                </h3>
-
-                                <p className="text-sm text-gray-500 mt-1">
-                                    Registered students will appear here.
-                                </p>
-                            </div>
-                        )}
-                    </div>
-
+                            {filteredStudents.length === 0 && (
+                                <div className="text-center py-14">
+                                    <Users
+                                        size={42}
+                                        className="mx-auto text-gray-300 mb-3"
+                                    />
+                                    <h3 className="text-gray-700 font-semibold">
+                                        No students found
+                                    </h3>
+                                    <p className="text-sm text-gray-500 mt-1">
+                                        Registered students will appear here.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
-
             </main>
         </div>
     );

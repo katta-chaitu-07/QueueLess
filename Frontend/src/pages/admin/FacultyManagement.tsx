@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     Users,
     Plus,
@@ -16,15 +16,18 @@ import {
 
 import { useNavigate } from "react-router-dom";
 
-interface Faculty {
-    id: number;
-    facultyId: string;
-    fullName: string;
-    email: string;
-    phone: string;
-    department: string;
-    active: boolean;
-}
+import {
+    getAllFaculty,
+    createFaculty,
+    updateFaculty,
+    updateFacultyStatus,
+    type Faculty
+} from "../../services/adminFacultyService";
+
+import {
+    getAllDepartments,
+    type Department
+} from "../../services/departmentService";
 
 function FacultyManagement() {
     const navigate = useNavigate();
@@ -33,6 +36,12 @@ function FacultyManagement() {
     const [showForm, setShowForm] = useState(false);
 
     const [faculties, setFaculties] = useState<Faculty[]>([]);
+    const [departments, setDepartments] = useState<Department[]>([]);
+
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const [success, setSuccess] = useState("");
 
     const [formData, setFormData] = useState({
         facultyId: "",
@@ -40,22 +49,57 @@ function FacultyManagement() {
         email: "",
         phone: "",
         password: "",
-        department: ""
+        departmentId: ""
     });
 
-    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editingId, setEditingId] = useState<string | null>(null);
 
-    const departments = [
-        "Administration",
-        "Examination Cell",
-        "Accounts",
-        "Library",
-        "Academic Affairs",
-        "Student Services"
-    ];
+    const getErrorMessage = (err: unknown): string => {
+        const error = err as {
+            response?: {
+                data?: {
+                    message?: string;
+                    detail?: string;
+                    title?: string;
+                };
+            };
+            message?: string;
+        };
+
+        return (
+            error.response?.data?.message ||
+            error.response?.data?.detail ||
+            error.response?.data?.title ||
+            error.message ||
+            "Something went wrong. Please try again."
+        );
+    };
+
+    const loadData = async () => {
+        try {
+            setLoading(true);
+            setError("");
+
+            const [facultyData, departmentData] = await Promise.all([
+                getAllFaculty(),
+                getAllDepartments()
+            ]);
+
+            setFaculties(facultyData);
+            setDepartments(departmentData);
+        } catch (err) {
+            setError(getErrorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        void loadData();
+    }, []);
 
     const filteredFaculties = faculties.filter((faculty) =>
-        `${faculty.fullName} ${faculty.facultyId} ${faculty.email} ${faculty.department}`
+        `${faculty.fullName} ${faculty.facultyId} ${faculty.email} ${faculty.departmentName}`
             .toLowerCase()
             .includes(searchTerm.toLowerCase())
     );
@@ -78,73 +122,93 @@ function FacultyManagement() {
             email: "",
             phone: "",
             password: "",
-            department: ""
+            departmentId: ""
         });
 
         setEditingId(null);
         setShowForm(false);
     };
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
-        if (editingId !== null) {
-            setFaculties((previous) =>
-                previous.map((faculty) =>
-                    faculty.id === editingId
-                        ? {
-                            ...faculty,
-                            facultyId: formData.facultyId,
-                            fullName: formData.fullName,
-                            email: formData.email,
-                            phone: formData.phone,
-                            department: formData.department
-                        }
-                        : faculty
-                )
-            );
-        } else {
-            const newFaculty: Faculty = {
-                id: Date.now(),
-                facultyId: formData.facultyId,
-                fullName: formData.fullName,
-                email: formData.email,
-                phone: formData.phone,
-                department: formData.department,
-                active: true
-            };
+        try {
+            setSaving(true);
+            setError("");
+            setSuccess("");
 
-            setFaculties((previous) => [
-                ...previous,
-                newFaculty
-            ]);
+            if (editingId !== null) {
+                await updateFaculty(editingId, {
+                    fullName: formData.fullName.trim(),
+                    email: formData.email.trim(),
+                    phoneNumber: formData.phone.trim(),
+                    departmentId: Number(formData.departmentId)
+                });
+
+                setSuccess("Faculty details updated successfully.");
+            } else {
+                await createFaculty({
+                    collegePin: formData.facultyId.trim(),
+                    fullName: formData.fullName.trim(),
+                    email: formData.email.trim(),
+                    phoneNumber: formData.phone.trim(),
+                    password: formData.password,
+                    departmentId: Number(formData.departmentId)
+                });
+
+                setSuccess("Faculty registered successfully.");
+            }
+
+            resetForm();
+            await loadData();
+        } catch (err) {
+            setError(getErrorMessage(err));
+        } finally {
+            setSaving(false);
         }
-
-        resetForm();
     };
 
     const handleEdit = (faculty: Faculty) => {
+        setError("");
+        setSuccess("");
+
         setFormData({
             facultyId: faculty.facultyId,
             fullName: faculty.fullName,
             email: faculty.email,
-            phone: faculty.phone,
+            phone: faculty.phone || "",
             password: "",
-            department: faculty.department
+            departmentId: String(faculty.departmentId)
         });
 
-        setEditingId(faculty.id);
+        setEditingId(faculty.facultyId);
         setShowForm(true);
     };
 
-    const toggleFacultyStatus = (id: number) => {
-        setFaculties((previous) =>
-            previous.map((faculty) =>
-                faculty.id === id
-                    ? { ...faculty, active: !faculty.active }
-                    : faculty
-            )
-        );
+    const toggleFacultyStatus = async (faculty: Faculty) => {
+        const action = faculty.active ? "deactivate" : "activate";
+
+        if (!window.confirm(`Are you sure you want to ${action} ${faculty.fullName}?`)) {
+            return;
+        }
+
+        try {
+            setError("");
+            setSuccess("");
+
+            await updateFacultyStatus(
+                faculty.facultyId,
+                !faculty.active
+            );
+
+            setSuccess(
+                `Faculty ${action}d successfully.`
+            );
+
+            await loadData();
+        } catch (err) {
+            setError(getErrorMessage(err));
+        }
     };
 
     const activeCount = faculties.filter(
@@ -177,6 +241,19 @@ function FacultyManagement() {
             </header>
 
             <main className="space-y-7 p-5 sm:p-7 lg:p-10">
+
+                {/* MESSAGES */}
+                {error && (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                        {error}
+                    </div>
+                )}
+
+                {success && (
+                    <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+                        {success}
+                    </div>
+                )}
 
                 {/* STATISTICS */}
                 <section className="grid grid-cols-1 gap-5 sm:grid-cols-3">
@@ -221,10 +298,21 @@ function FacultyManagement() {
 
                         <button
                             onClick={() => {
+                                setError("");
+                                setSuccess("");
                                 setEditingId(null);
+                                setFormData({
+                                    facultyId: "",
+                                    fullName: "",
+                                    email: "",
+                                    phone: "",
+                                    password: "",
+                                    departmentId: ""
+                                });
                                 setShowForm(true);
                             }}
-                            className="flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                            disabled={departments.length === 0}
+                            className="flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <Plus size={18} />
                             Add Faculty
@@ -253,7 +341,11 @@ function FacultyManagement() {
                     </div>
 
                     {/* TABLE */}
-                    {filteredFaculties.length === 0 ? (
+                    {loading ? (
+                        <div className="px-5 py-16 text-center text-sm text-slate-500">
+                            Loading faculty records...
+                        </div>
+                    ) : filteredFaculties.length === 0 ? (
                         <div className="px-5 py-16 text-center">
                             <Users
                                 size={42}
@@ -286,7 +378,7 @@ function FacultyManagement() {
                                 <tbody className="divide-y divide-slate-100">
                                     {filteredFaculties.map((faculty) => (
                                         <tr
-                                            key={faculty.id}
+                                            key={faculty.facultyId}
                                             className="hover:bg-slate-50"
                                         >
                                             <td className="px-5 py-4">
@@ -304,11 +396,11 @@ function FacultyManagement() {
                                             </td>
 
                                             <td className="px-5 py-4 text-slate-600">
-                                                {faculty.department}
+                                                {faculty.departmentName}
                                             </td>
 
                                             <td className="px-5 py-4 text-slate-600">
-                                                {faculty.phone}
+                                                {faculty.phone || "Not provided"}
                                             </td>
 
                                             <td className="px-5 py-4">
@@ -333,7 +425,7 @@ function FacultyManagement() {
                                                     </button>
 
                                                     <button
-                                                        onClick={() => toggleFacultyStatus(faculty.id)}
+                                                        onClick={() => toggleFacultyStatus(faculty)}
                                                         title={faculty.active ? "Deactivate" : "Activate"}
                                                         className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
                                                     >
@@ -392,10 +484,13 @@ function FacultyManagement() {
                             <FormField label="Faculty ID" icon={<Hash size={17} />}>
                                 <input
                                     required
+                                    disabled={editingId !== null}
+                                    pattern="[0-9]{10}"
+                                    maxLength={10}
                                     name="facultyId"
                                     value={formData.facultyId}
                                     onChange={handleInputChange}
-                                    placeholder="Enter faculty ID"
+                                    placeholder="Enter 10-digit faculty ID"
                                     className="form-input"
                                 />
                             </FormField>
@@ -427,10 +522,12 @@ function FacultyManagement() {
                                 <input
                                     required
                                     type="tel"
+                                    pattern="[6-9][0-9]{9}"
+                                    maxLength={10}
                                     name="phone"
                                     value={formData.phone}
                                     onChange={handleInputChange}
-                                    placeholder="Enter phone number"
+                                    placeholder="Enter 10-digit phone number"
                                     className="form-input"
                                 />
                             </FormField>
@@ -453,16 +550,19 @@ function FacultyManagement() {
                             <FormField label="Department" icon={<Building2 size={17} />}>
                                 <select
                                     required
-                                    name="department"
-                                    value={formData.department}
+                                    name="departmentId"
+                                    value={formData.departmentId}
                                     onChange={handleInputChange}
                                     className="form-input"
                                 >
                                     <option value="">Select department</option>
 
                                     {departments.map((department) => (
-                                        <option key={department} value={department}>
-                                            {department}
+                                        <option
+                                            key={department.departmentId}
+                                            value={department.departmentId}
+                                        >
+                                            {department.departmentName}
                                         </option>
                                     ))}
                                 </select>
@@ -473,6 +573,7 @@ function FacultyManagement() {
                                 <button
                                     type="button"
                                     onClick={resetForm}
+                                    disabled={saving}
                                     className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                                 >
                                     Cancel
@@ -480,11 +581,14 @@ function FacultyManagement() {
 
                                 <button
                                     type="submit"
-                                    className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                                    disabled={saving}
+                                    className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                                 >
-                                    {editingId !== null
-                                        ? "Save Changes"
-                                        : "Register Faculty"
+                                    {saving
+                                        ? "Saving..."
+                                        : editingId !== null
+                                            ? "Save Changes"
+                                            : "Register Faculty"
                                     }
                                 </button>
 
