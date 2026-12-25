@@ -9,31 +9,32 @@ import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, String> {
 
-    // Find user using email
     Optional<User> findByEmail(String email);
 
-    // Find user using college PIN
     Optional<User> findByCollegePin(String collegePin);
 
-    // Find user using phone
     Optional<User> findByPhone(String phone);
 
-    // Check duplicate college PIN
     boolean existsByCollegePin(String collegePin);
 
-    // Check duplicate email
     boolean existsByEmail(String email);
 
-    // Check duplicate phone number
     boolean existsByPhone(String phone);
 
-    // Find all faculty members belonging to a department
+    // Faculty management
+    List<User> findByRole(String role);
+
+    Optional<User> findByCollegePinAndRole(
+            String collegePin,
+            String role
+    );
+
+    // Existing department-specific queries
     List<User> findByDepartmentDepartmentIdAndRole(
             Long departmentId,
             String role
     );
 
-    // Find a particular faculty member in a department
     Optional<User> findByDepartmentDepartmentIdAndRoleAndCollegePin(
             Long departmentId,
             String role,

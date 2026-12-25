@@ -27,11 +27,12 @@ public class User {
     @Column(nullable = false)
     private String role;
 
-    // Each faculty member can belong to one department.
-    // Students and admins can have a null department.
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id")
     private Department department;
+
+    @Column(nullable = false)
+    private boolean active = true;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -43,8 +44,6 @@ public class User {
     public void onCreate() {
         createdAt = LocalDateTime.now();
     }
-
-    // Getters and Setters
 
     public String getCollegePin() {
         return collegePin;
@@ -100,6 +99,14 @@ public class User {
 
     public void setDepartment(Department department) {
         this.department = department;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     public LocalDateTime getCreatedAt() {
