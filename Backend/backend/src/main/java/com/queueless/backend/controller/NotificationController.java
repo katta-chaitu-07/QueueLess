@@ -29,6 +29,10 @@ public class NotificationController {
             @AuthenticationPrincipal User user
     ) {
 
+        System.out.println(
+                "NOTIFICATION USER PIN: " + user.getCollegePin()
+        );
+
         return ResponseEntity.ok(
                 notificationService.getNotifications(
                         user.getCollegePin()
@@ -41,6 +45,10 @@ public class NotificationController {
     public ResponseEntity<List<NotificationResponse>> getUnreadNotifications(
             @AuthenticationPrincipal User user
     ) {
+
+        System.out.println(
+                "UNREAD NOTIFICATION USER PIN: " + user.getCollegePin()
+        );
 
         return ResponseEntity.ok(
                 notificationService.getUnreadNotifications(
@@ -55,6 +63,10 @@ public class NotificationController {
             @AuthenticationPrincipal User user
     ) {
 
+        System.out.println(
+                "UNREAD COUNT USER PIN: " + user.getCollegePin()
+        );
+
         return ResponseEntity.ok(
                 notificationService.getUnreadCount(
                         user.getCollegePin()
@@ -68,6 +80,10 @@ public class NotificationController {
             @PathVariable Long notificationId,
             @AuthenticationPrincipal User user
     ) {
+
+        System.out.println(
+                "MARK READ USER PIN: " + user.getCollegePin()
+        );
 
         return ResponseEntity.ok(
                 notificationService.markAsRead(

@@ -3,6 +3,7 @@ package com.queueless.backend.service;
 
 import com.queueless.backend.dto.CreateServiceRequest;
 import com.queueless.backend.dto.ServiceRequestResponse;
+
 import com.queueless.backend.entity.*;
 import com.queueless.backend.repository.DepartmentRepository;
 import com.queueless.backend.repository.ServiceRequestRepository;
@@ -21,17 +22,21 @@ public class ServiceRequestService {
     private final ServiceRequestRepository requestRepository;
     private final UserRepository userRepository;
     private final DepartmentRepository departmentRepository;
+    private final NotificationService notificationService;
 
     public ServiceRequestService(
             ServiceRequestRepository requestRepository,
             UserRepository userRepository,
-            DepartmentRepository departmentRepository
+            DepartmentRepository departmentRepository,
+            NotificationService notificationService
     ) {
         this.requestRepository = requestRepository;
         this.userRepository = userRepository;
         this.departmentRepository = departmentRepository;
+        this.notificationService = notificationService;
     }
 
+    // CREATE SERVICE REQUEST
     @Transactional
     public ServiceRequestResponse createRequest(
             String studentPin,
@@ -62,6 +67,7 @@ public class ServiceRequestService {
         }
 
         ServiceRequest serviceRequest = new ServiceRequest();
+
         serviceRequest.setStudent(student);
         serviceRequest.setDepartment(department);
         serviceRequest.setRequestTitle(request.getRequestTitle().trim());
@@ -73,6 +79,7 @@ public class ServiceRequestService {
         );
     }
 
+    // GET STUDENT REQUESTS
     @Transactional(readOnly = true)
     public List<ServiceRequestResponse> getStudentRequests(String studentPin) {
         return requestRepository.findByStudentCollegePin(studentPin)
@@ -81,6 +88,7 @@ public class ServiceRequestService {
                 .toList();
     }
 
+    // GET ALL REQUESTS
     @Transactional(readOnly = true)
     public List<ServiceRequestResponse> getAllRequests() {
         return requestRepository.findAll()
@@ -89,14 +97,18 @@ public class ServiceRequestService {
                 .toList();
     }
 
+    // GET DEPARTMENT REQUESTS
     @Transactional(readOnly = true)
-    public List<ServiceRequestResponse> getDepartmentRequests(Long departmentId) {
+    public List<ServiceRequestResponse> getDepartmentRequests(
+            Long departmentId
+    ) {
         return requestRepository.findByDepartmentDepartmentId(departmentId)
                 .stream()
                 .map(this::convertToResponse)
                 .toList();
     }
 
+    // UPDATE REQUEST STATUS
     @Transactional
     public ServiceRequestResponse updateStatus(
             Long requestId,
@@ -110,11 +122,14 @@ public class ServiceRequestService {
 
         if (!authenticatedUser.isActive()) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Inactive users cannot update requests"
+                    HttpStatus.FORBIDDEN,
+                    "Inactive users cannot update requests"
             );
         }
 
+        // STAFF can update requests only from their department
         if ("STAFF".equals(authenticatedUser.getRole())) {
+
             if (authenticatedUser.getDepartment() == null
                     || !authenticatedUser.getDepartment().getDepartmentId()
                     .equals(serviceRequest.getDepartment().getDepartmentId())) {
@@ -124,21 +139,26 @@ public class ServiceRequestService {
                         "You can only update requests from your department"
                 );
             }
+
         } else if (!"ADMIN".equals(authenticatedUser.getRole())) {
+
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "You are not authorized to update requests"
             );
         }
 
+        // Validate status transition
         RequestStatus currentStatus = serviceRequest.getStatus();
 
         boolean validTransition = switch (currentStatus) {
             case PENDING ->
                     newStatus == RequestStatus.APPROVED
                             || newStatus == RequestStatus.REJECTED;
+
             case APPROVED ->
                     newStatus == RequestStatus.COMPLETED;
+
             case REJECTED, COMPLETED -> false;
         };
 
@@ -150,13 +170,64 @@ public class ServiceRequestService {
             );
         }
 
+        // Update and save status
         serviceRequest.setStatus(newStatus);
 
-        return convertToResponse(
-                requestRepository.save(serviceRequest)
-        );
+        ServiceRequest savedRequest =
+                requestRepository.save(serviceRequest);
+
+        // Notify student about status changes
+        String studentPin =
+                savedRequest.getStudent().getCollegePin();
+
+        String requestTitle =
+                savedRequest.getRequestTitle();
+
+        String notificationTitle;
+        String notificationMessage;
+
+        switch (newStatus) {
+
+            case APPROVED -> {
+                notificationTitle = "Request Approved";
+                notificationMessage =
+                        "Your service request '" + requestTitle
+                                + "' has been approved.";
+            }
+
+            case REJECTED -> {
+                notificationTitle = "Request Rejected";
+                notificationMessage =
+                        "Your service request '" + requestTitle
+                                + "' has been rejected.";
+            }
+
+            case COMPLETED -> {
+                notificationTitle = "Request Completed";
+                notificationMessage =
+                        "Your service request '" + requestTitle
+                                + "' has been completed.";
+            }
+
+            default -> {
+                notificationTitle = null;
+                notificationMessage = null;
+            }
+        }
+
+        if (notificationTitle != null) {
+            notificationService.createNotification(
+                    studentPin,
+                    notificationTitle,
+                    notificationMessage,
+                    "SERVICE_REQUEST"
+            );
+        }
+
+        return convertToResponse(savedRequest);
     }
 
+    // CONVERT ENTITY TO DTO
     private ServiceRequestResponse convertToResponse(
             ServiceRequest request
     ) {
