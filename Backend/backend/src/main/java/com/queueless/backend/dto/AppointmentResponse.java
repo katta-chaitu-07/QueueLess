@@ -14,6 +14,8 @@ public class AppointmentResponse {
     private String studentName;
     private Long departmentId;
     private String departmentName;
+    private String facultyPin;
+    private String facultyName;
     private LocalDate appointmentDate;
     private LocalTime appointmentTime;
     private String reason;
@@ -26,6 +28,8 @@ public class AppointmentResponse {
             String studentName,
             Long departmentId,
             String departmentName,
+            String facultyPin,
+            String facultyName,
             LocalDate appointmentDate,
             LocalTime appointmentTime,
             String reason,
@@ -37,6 +41,8 @@ public class AppointmentResponse {
         this.studentName = studentName;
         this.departmentId = departmentId;
         this.departmentName = departmentName;
+        this.facultyPin = facultyPin;
+        this.facultyName = facultyName;
         this.appointmentDate = appointmentDate;
         this.appointmentTime = appointmentTime;
         this.reason = reason;
@@ -62,6 +68,14 @@ public class AppointmentResponse {
 
     public String getDepartmentName() {
         return departmentName;
+    }
+
+    public String getFacultyPin() {
+        return facultyPin;
+    }
+
+    public String getFacultyName() {
+        return facultyName;
     }
 
     public LocalDate getAppointmentDate() {

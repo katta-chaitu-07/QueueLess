@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class AppointmentService {
@@ -47,9 +48,7 @@ public class AppointmentService {
             CreateAppointmentRequest request,
             String collegePin) {
 
-        if (request == null || collegePin == null
-                || collegePin.isBlank()) {
-
+        if (request == null || collegePin == null || collegePin.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Invalid appointment request"
@@ -62,6 +61,15 @@ public class AppointmentService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Valid department ID is required"
+            );
+        }
+
+        if (request.getFacultyPin() == null
+                || request.getFacultyPin().isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Faculty PIN is required"
             );
         }
 
@@ -84,14 +92,12 @@ public class AppointmentService {
             );
         }
 
-        LocalDateTime appointmentDateTime =
-                LocalDateTime.of(
-                        request.getAppointmentDate(),
-                        request.getAppointmentTime()
-                );
+        LocalDateTime appointmentDateTime = LocalDateTime.of(
+                request.getAppointmentDate(),
+                request.getAppointmentTime()
+        );
 
         if (!appointmentDateTime.isAfter(LocalDateTime.now())) {
-
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Appointment must be scheduled in the future"
@@ -111,6 +117,35 @@ public class AppointmentService {
                         "Department not found"
                 ));
 
+        // FIND SELECTED FACULTY
+        User faculty = userRepository.findById(
+                request.getFacultyPin().trim()
+        ).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Selected faculty member not found"
+        ));
+
+        // VERIFY FACULTY ROLE
+        if (!"STAFF".equals(faculty.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Selected user is not a faculty member"
+            );
+        }
+
+        // VERIFY FACULTY DEPARTMENT
+        if (faculty.getDepartment() == null
+                || !Objects.equals(
+                faculty.getDepartment().getDepartmentId(),
+                department.getDepartmentId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Selected faculty does not belong to this department"
+            );
+        }
+
+        // CHECK DUPLICATE ACTIVE APPOINTMENT
         boolean duplicate =
                 appointmentRepository
                         .existsByStudent_CollegePinAndDepartment_DepartmentIdAndAppointmentDateAndAppointmentTimeAndStatusNotIn(
@@ -131,16 +166,21 @@ public class AppointmentService {
             );
         }
 
+        // CREATE APPOINTMENT
         Appointment appointment = new Appointment();
 
         appointment.setStudent(student);
         appointment.setDepartment(department);
+        appointment.setFaculty(faculty);
+
         appointment.setAppointmentDate(
                 request.getAppointmentDate()
         );
+
         appointment.setAppointmentTime(
                 request.getAppointmentTime()
         );
+
         appointment.setReason(request.getReason().trim());
         appointment.setStatus(AppointmentStatus.PENDING);
 
@@ -175,57 +215,42 @@ public class AppointmentService {
                 .toList();
     }
 
-    // GET DEPARTMENT APPOINTMENTS
+    // GET APPOINTMENTS ASSIGNED TO A FACULTY MEMBER
     @Transactional(readOnly = true)
-    public List<AppointmentResponse> getDepartmentAppointments(
-            Long departmentId) {
+    public List<AppointmentResponse> getFacultyAppointments(
+            Long departmentId,
+            String facultyPin) {
 
-        if (departmentId == null || departmentId <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Valid department ID is required"
-            );
-        }
-
-        if (!departmentRepository.existsById(departmentId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Department not found"
-            );
-        }
+        validateFacultyDepartment(departmentId, facultyPin);
 
         return appointmentRepository
-                .findByDepartment_DepartmentIdOrderByAppointmentDateAscAppointmentTimeAsc(
-                        departmentId
+                .findByFaculty_CollegePinOrderByAppointmentDateAscAppointmentTimeAsc(
+                        facultyPin
                 )
                 .stream()
                 .map(this::convertToResponse)
                 .toList();
     }
 
-    // GET DEPARTMENT APPOINTMENTS BY STATUS
+    // GET FACULTY APPOINTMENTS BY STATUS
     @Transactional(readOnly = true)
-    public List<AppointmentResponse> getDepartmentAppointmentsByStatus(
+    public List<AppointmentResponse> getFacultyAppointmentsByStatus(
             Long departmentId,
-            AppointmentStatus status) {
+            AppointmentStatus status,
+            String facultyPin) {
 
-        if (departmentId == null || departmentId <= 0 || status == null) {
+        if (status == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Valid department ID and status are required"
+                    "Appointment status is required"
             );
         }
 
-        if (!departmentRepository.existsById(departmentId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Department not found"
-            );
-        }
+        validateFacultyDepartment(departmentId, facultyPin);
 
         return appointmentRepository
-                .findByDepartment_DepartmentIdAndStatusOrderByAppointmentDateAscAppointmentTimeAsc(
-                        departmentId,
+                .findByFaculty_CollegePinAndStatusOrderByAppointmentDateAscAppointmentTimeAsc(
+                        facultyPin,
                         status
                 )
                 .stream()
@@ -233,16 +258,67 @@ public class AppointmentService {
                 .toList();
     }
 
+    // VALIDATE FACULTY AND DEPARTMENT
+    private void validateFacultyDepartment(
+            Long departmentId,
+            String facultyPin) {
+
+        if (departmentId == null || departmentId <= 0
+                || facultyPin == null || facultyPin.isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Valid department ID and faculty identity are required"
+            );
+        }
+
+        Department department = departmentRepository
+                .findById(departmentId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Department not found"
+                ));
+
+        User faculty = userRepository.findById(facultyPin)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Faculty member not found"
+                ));
+
+        if (!"STAFF".equals(faculty.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only faculty members can access faculty appointments"
+            );
+        }
+
+        if (faculty.getDepartment() == null
+                || !Objects.equals(
+                faculty.getDepartment().getDepartmentId(),
+                department.getDepartmentId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You do not belong to this department"
+            );
+        }
+    }
+
     // APPROVE, REJECT OR COMPLETE APPOINTMENT
     @Transactional
     public AppointmentResponse updateAppointmentStatus(
             Long appointmentId,
-            AppointmentStatus newStatus) {
+            AppointmentStatus newStatus,
+            String facultyPin) {
 
-        if (appointmentId == null || newStatus == null) {
+        if (appointmentId == null
+                || newStatus == null
+                || facultyPin == null
+                || facultyPin.isBlank()) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Appointment ID and status are required"
+                    "Appointment ID, status and faculty identity are required"
             );
         }
 
@@ -252,6 +328,17 @@ public class AppointmentService {
                         HttpStatus.NOT_FOUND,
                         "Appointment not found"
                 ));
+
+        // VERIFY APPOINTMENT OWNERSHIP
+        if (appointment.getFaculty() == null
+                || !facultyPin.equals(
+                appointment.getFaculty().getCollegePin())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot update an appointment assigned to another faculty member"
+            );
+        }
 
         AppointmentStatus currentStatus = appointment.getStatus();
 
@@ -276,13 +363,15 @@ public class AppointmentService {
         Appointment savedAppointment =
                 appointmentRepository.save(appointment);
 
-        // Notify student when appointment is confirmed or rejected
+        // NOTIFY STUDENT
         if (newStatus == AppointmentStatus.CONFIRMED) {
 
             notificationService.createNotification(
                     savedAppointment.getStudent().getCollegePin(),
                     "Appointment Confirmed",
                     "Your appointment with "
+                            + savedAppointment.getFaculty().getFullName()
+                            + " from "
                             + savedAppointment.getDepartment().getDepartmentName()
                             + " has been confirmed.",
                     "APPOINTMENT"
@@ -294,6 +383,8 @@ public class AppointmentService {
                     savedAppointment.getStudent().getCollegePin(),
                     "Appointment Rejected",
                     "Your appointment with "
+                            + savedAppointment.getFaculty().getFullName()
+                            + " from "
                             + savedAppointment.getDepartment().getDepartmentName()
                             + " has been rejected.",
                     "APPOINTMENT"
@@ -351,7 +442,6 @@ public class AppointmentService {
         Appointment savedAppointment =
                 appointmentRepository.save(appointment);
 
-        // Notify student about successful cancellation
         notificationService.createNotification(
                 savedAppointment.getStudent().getCollegePin(),
                 "Appointment Cancelled",
@@ -364,9 +454,11 @@ public class AppointmentService {
         return convertToResponse(savedAppointment);
     }
 
-    // CONVERT ENTITY TO DTO
+    // CONVERT ENTITY TO RESPONSE DTO
     private AppointmentResponse convertToResponse(
             Appointment appointment) {
+
+        User faculty = appointment.getFaculty();
 
         return new AppointmentResponse(
                 appointment.getAppointmentId(),
@@ -374,6 +466,8 @@ public class AppointmentService {
                 appointment.getStudent().getFullName(),
                 appointment.getDepartment().getDepartmentId(),
                 appointment.getDepartment().getDepartmentName(),
+                faculty != null ? faculty.getCollegePin() : null,
+                faculty != null ? faculty.getFullName() : null,
                 appointment.getAppointmentDate(),
                 appointment.getAppointmentTime(),
                 appointment.getReason(),

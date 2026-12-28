@@ -16,6 +16,9 @@ public class CreateAppointmentRequest {
     @Positive(message = "Department ID must be positive")
     private Long departmentId;
 
+    @NotBlank(message = "Faculty PIN is required")
+    private String facultyPin;
+
     @NotNull(message = "Appointment date is required")
     @FutureOrPresent(message = "Appointment date cannot be in the past")
     private LocalDate appointmentDate;
@@ -33,6 +36,14 @@ public class CreateAppointmentRequest {
 
     public void setDepartmentId(Long departmentId) {
         this.departmentId = departmentId;
+    }
+
+    public String getFacultyPin() {
+        return facultyPin;
+    }
+
+    public void setFacultyPin(String facultyPin) {
+        this.facultyPin = facultyPin;
     }
 
     public LocalDate getAppointmentDate() {

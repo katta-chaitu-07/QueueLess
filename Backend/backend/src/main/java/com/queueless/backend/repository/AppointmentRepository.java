@@ -1,4 +1,3 @@
-
 package com.queueless.backend.repository;
 
 import com.queueless.backend.entity.Appointment;
@@ -21,6 +20,19 @@ public interface AppointmentRepository
     List<Appointment>
     findByDepartment_DepartmentIdOrderByAppointmentDateAscAppointmentTimeAsc(
             Long departmentId
+    );
+
+    // Faculty-specific appointments
+    List<Appointment>
+    findByFaculty_CollegePinOrderByAppointmentDateAscAppointmentTimeAsc(
+            String facultyPin
+    );
+
+    // Faculty-specific appointments filtered by status
+    List<Appointment>
+    findByFaculty_CollegePinAndStatusOrderByAppointmentDateAscAppointmentTimeAsc(
+            String facultyPin,
+            AppointmentStatus status
     );
 
     // Appointments by status

@@ -22,6 +22,10 @@ import java.time.LocalDateTime;
                 @Index(
                         name = "idx_appointment_status",
                         columnList = "status"
+                ),
+                @Index(
+                        name = "idx_appointment_faculty",
+                        columnList = "faculty_pin"
                 )
         }
 )
@@ -31,13 +35,21 @@ public class Appointment {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long appointmentId;
 
+    // Student who booked the appointment
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "student_pin", nullable = false)
     private User student;
 
+    // Department selected by the student
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id", nullable = false)
     private Department department;
+
+    // Faculty selected by the student
+    // Nullable temporarily for existing appointment records
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "faculty_pin")
+    private User faculty;
 
     @Column(nullable = false)
     private LocalDate appointmentDate;
@@ -82,6 +94,14 @@ public class Appointment {
 
     public void setDepartment(Department department) {
         this.department = department;
+    }
+
+    public User getFaculty() {
+        return faculty;
+    }
+
+    public void setFaculty(User faculty) {
+        this.faculty = faculty;
     }
 
     public LocalDate getAppointmentDate() {

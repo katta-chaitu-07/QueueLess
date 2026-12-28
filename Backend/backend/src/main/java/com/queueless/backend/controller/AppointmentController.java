@@ -4,7 +4,6 @@ package com.queueless.backend.controller;
 import com.queueless.backend.dto.AppointmentResponse;
 import com.queueless.backend.dto.CreateAppointmentRequest;
 import com.queueless.backend.entity.AppointmentStatus;
-import com.queueless.backend.entity.User;
 import com.queueless.backend.service.AppointmentService;
 
 import jakarta.validation.Valid;
@@ -26,20 +25,23 @@ public class AppointmentController {
 
     public AppointmentController(
             AppointmentService appointmentService) {
+
         this.appointmentService = appointmentService;
     }
 
+    // GET AUTHENTICATED USER COLLEGE PIN
     private String getCollegePin(Authentication authentication) {
 
         if (authentication == null
-                || !(authentication.getPrincipal() instanceof User user)) {
+                || authentication.getPrincipal() == null
+                || !(authentication.getPrincipal() instanceof String collegePin)) {
 
             throw new AuthenticationCredentialsNotFoundException(
                     "Authenticated user not found"
             );
         }
 
-        return user.getCollegePin();
+        return collegePin;
     }
 
     // CREATE APPOINTMENT
@@ -58,7 +60,7 @@ public class AppointmentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // GET MY APPOINTMENTS
+    // GET STUDENT APPOINTMENTS
     @GetMapping("/my")
     @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<List<AppointmentResponse>> getMyAppointments(
@@ -71,45 +73,56 @@ public class AppointmentController {
         );
     }
 
-    // GET ALL DEPARTMENT APPOINTMENTS
+    // GET APPOINTMENTS ASSIGNED TO LOGGED-IN FACULTY
     @GetMapping("/department/{departmentId}")
-    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    @PreAuthorize("hasRole('STAFF')")
     public ResponseEntity<List<AppointmentResponse>> getDepartmentAppointments(
-            @PathVariable Long departmentId) {
-
-        return ResponseEntity.ok(
-                appointmentService.getDepartmentAppointments(departmentId)
-        );
-    }
-
-    // GET DEPARTMENT APPOINTMENTS BY STATUS
-    @GetMapping("/department/{departmentId}/status")
-    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
-    public ResponseEntity<List<AppointmentResponse>> getAppointmentsByStatus(
             @PathVariable Long departmentId,
-            @RequestParam AppointmentStatus status) {
+            Authentication authentication) {
 
         return ResponseEntity.ok(
-                appointmentService.getDepartmentAppointmentsByStatus(
+                appointmentService.getFacultyAppointments(
                         departmentId,
-                        status
+                        getCollegePin(authentication)
                 )
         );
     }
 
-    // APPROVE, REJECT OR COMPLETE APPOINTMENT
-    @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
-    public ResponseEntity<AppointmentResponse> updateAppointmentStatus(
-            @PathVariable Long id,
-            @RequestParam AppointmentStatus status) {
+    // GET LOGGED-IN FACULTY APPOINTMENTS BY STATUS
+    @GetMapping("/department/{departmentId}/status")
+    @PreAuthorize("hasRole('STAFF')")
+    public ResponseEntity<List<AppointmentResponse>> getAppointmentsByStatus(
+            @PathVariable Long departmentId,
+            @RequestParam AppointmentStatus status,
+            Authentication authentication) {
 
         return ResponseEntity.ok(
-                appointmentService.updateAppointmentStatus(id, status)
+                appointmentService.getFacultyAppointmentsByStatus(
+                        departmentId,
+                        status,
+                        getCollegePin(authentication)
+                )
         );
     }
 
-    // CANCEL APPOINTMENT
+    // APPROVE, REJECT OR COMPLETE ASSIGNED APPOINTMENT
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('STAFF')")
+    public ResponseEntity<AppointmentResponse> updateAppointmentStatus(
+            @PathVariable Long id,
+            @RequestParam AppointmentStatus status,
+            Authentication authentication) {
+
+        return ResponseEntity.ok(
+                appointmentService.updateAppointmentStatus(
+                        id,
+                        status,
+                        getCollegePin(authentication)
+                )
+        );
+    }
+
+    // CANCEL STUDENT APPOINTMENT
     @PatchMapping("/{id}/cancel")
     @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<AppointmentResponse> cancelAppointment(
