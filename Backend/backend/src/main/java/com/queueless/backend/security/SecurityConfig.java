@@ -58,7 +58,7 @@ public class SecurityConfig {
                                 DispatcherType.ERROR
                         ).permitAll()
 
-                        // Allow browser CORS preflight requests
+                        // Allow CORS preflight requests
                         .requestMatchers(
                                 HttpMethod.OPTIONS, "/**"
                         ).permitAll()
@@ -66,8 +66,8 @@ public class SecurityConfig {
                         // Public authentication endpoints
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/auth/register",
-                                "/api/auth/login"
+                                "/api/auth/login",
+                                "/api/auth/register"
                         ).permitAll()
 
                         // All other endpoints require authentication
@@ -100,7 +100,6 @@ public class SecurityConfig {
                 List.of("http://localhost:5173")
         );
 
-        // PATCH added
         configuration.setAllowedMethods(
                 List.of(
                         "GET",
@@ -145,6 +144,8 @@ public class SecurityConfig {
         };
     }
 
+    // Prevent duplicate servlet registration.
+    // JWT filter is already added to the Spring Security chain.
     @Bean
     public FilterRegistrationBean<JwtAuthenticationFilter>
     jwtFilterRegistration() {
