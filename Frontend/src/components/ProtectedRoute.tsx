@@ -3,26 +3,26 @@ import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 
 interface ProtectedRouteProps {
-    children: ReactNode;
-    allowedRoles?: string[];
+  children: ReactNode;
+  allowedRoles?: string[];
 }
 
 function ProtectedRoute({
-    children,
-    allowedRoles,
+  children,
+  allowedRoles,
 }: ProtectedRouteProps) {
-    const token = localStorage.getItem("token");
-    const role = localStorage.getItem("role")?.toUpperCase();
+  const token = localStorage.getItem("token");
+  const role = localStorage.getItem("role")?.toUpperCase();
 
-    if (!token) {
-        return <Navigate to="/login" replace />;
-    }
+  if (!token) {
+    return <Navigate to="/roles" replace />;
+  }
 
-    if (allowedRoles && !allowedRoles.includes(role || "")) {
-        return <Navigate to="/" replace />;
-    }
+  if (allowedRoles && !allowedRoles.includes(role || "")) {
+    return <Navigate to="/" replace />;
+  }
 
-    return <>{children}</>;
+  return <>{children}</>;
 }
 
 export default ProtectedRoute;

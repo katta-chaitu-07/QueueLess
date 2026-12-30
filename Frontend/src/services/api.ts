@@ -9,7 +9,7 @@ const api = axios.create({
     },
 });
 
-// Request interceptor: attach JWT to API requests
+// Attach JWT to every authenticated API request
 api.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem("token");
@@ -20,31 +20,19 @@ api.interceptors.request.use(
 
         return config;
     },
-    (error) => {
-        return Promise.reject(error);
-    }
+    (error) => Promise.reject(error)
 );
 
-// Response interceptor: handle expired or invalid JWT
+// Handle API responses and errors
 api.interceptors.response.use(
     (response) => response,
 
     (error) => {
-        const status = error.response?.status;
-        const requestUrl = error.config?.url || "";
-
-        const isAuthRequest =
-            requestUrl.includes("/auth/login") ||
-            requestUrl.includes("/auth/register");
-
-        if (status === 401 && !isAuthRequest) {
-            localStorage.removeItem("token");
-            localStorage.removeItem("collegePin");
-            localStorage.removeItem("fullName");
-            localStorage.removeItem("role");
-
-            window.location.assign("/login");
-        }
+        console.error("API ERROR:", {
+            status: error.response?.status,
+            url: error.config?.url,
+            response: error.response?.data,
+        });
 
         return Promise.reject(error);
     }

@@ -2,29 +2,28 @@
 import { Navigate } from "react-router-dom";
 
 function RootRedirect() {
-    const token = localStorage.getItem("token");
-    const role = localStorage.getItem("role")?.toUpperCase();
 
-    if (!token) {
-        return <Navigate to="/login" replace />;
+    const token = localStorage.getItem("token");
+    const storedRole = localStorage.getItem("role")?.trim().toUpperCase();
+
+    if (!token || !storedRole) {
+        return <Navigate to="/roles" replace />;
     }
 
-    switch (role) {
+    switch (storedRole) {
+
         case "STUDENT":
             return <Navigate to="/student/dashboard" replace />;
 
         case "FACULTY":
-            return <Navigate to="/faculty/dashboard" replace />;
-
         case "STAFF":
             return <Navigate to="/faculty/dashboard" replace />;
 
         case "ADMIN":
-            return <Navigate to="/faculty/dashboard" replace />;
+            return <Navigate to="/admin/dashboard" replace />;
 
         default:
-            localStorage.clear();
-            return <Navigate to="/login" replace />;
+            return <Navigate to="/roles" replace />;
     }
 }
 
