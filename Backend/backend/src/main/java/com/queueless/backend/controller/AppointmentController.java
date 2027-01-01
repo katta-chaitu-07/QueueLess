@@ -4,6 +4,7 @@ package com.queueless.backend.controller;
 import com.queueless.backend.dto.AppointmentResponse;
 import com.queueless.backend.dto.CreateAppointmentRequest;
 import com.queueless.backend.entity.AppointmentStatus;
+import com.queueless.backend.entity.User;
 import com.queueless.backend.service.AppointmentService;
 
 import jakarta.validation.Valid;
@@ -23,9 +24,7 @@ public class AppointmentController {
 
     private final AppointmentService appointmentService;
 
-    public AppointmentController(
-            AppointmentService appointmentService) {
-
+    public AppointmentController(AppointmentService appointmentService) {
         this.appointmentService = appointmentService;
     }
 
@@ -34,14 +33,14 @@ public class AppointmentController {
 
         if (authentication == null
                 || authentication.getPrincipal() == null
-                || !(authentication.getPrincipal() instanceof String collegePin)) {
+                || !(authentication.getPrincipal() instanceof User user)) {
 
             throw new AuthenticationCredentialsNotFoundException(
                     "Authenticated user not found"
             );
         }
 
-        return collegePin;
+        return user.getCollegePin();
     }
 
     // CREATE APPOINTMENT

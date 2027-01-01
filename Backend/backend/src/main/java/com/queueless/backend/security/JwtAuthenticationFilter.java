@@ -9,6 +9,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -22,11 +25,14 @@ import io.jsonwebtoken.JwtException;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private final JwtService jwtService;
-    private final UserRepository userRepository;
+    private static final Logger logger =
+            LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private static final List<String> ALLOWED_ROLES =
             List.of("STUDENT", "STAFF", "ADMIN");
+
+    private final JwtService jwtService;
+    private final UserRepository userRepository;
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
@@ -53,15 +59,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain)
             throws ServletException, IOException {
 
-        System.out.println(
-                "JWT FILTER EXECUTED: "
-                        + request.getMethod()
-                        + " "
-                        + request.getServletPath()
-        );
-
         String authHeader = request.getHeader("Authorization");
 
+        // Continue if no Bearer token is provided.
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -76,8 +76,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
 
+            // Extract student PIN from JWT.
             String collegePin = jwtService.extractCollegePin(token);
 
+            // Find authenticated user.
             User user = userRepository.findById(collegePin)
                     .orElse(null);
 
@@ -86,11 +88,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            if (!jwtService.isTokenValid(token, user.getCollegePin())) {
+            // Validate JWT.
+            if (!jwtService.isTokenValid(
+                    token,
+                    user.getCollegePin())) {
+
                 reject(response, "Invalid or expired JWT token");
                 return;
             }
 
+            // Validate role.
             String role = user.getRole();
 
             if (role == null || !ALLOWED_ROLES.contains(role)) {
@@ -98,9 +105,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
+            // Create authentication with User as principal.
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
-                            user.getCollegePin(),
+                            user,
                             null,
                             List.of(
                                     new org.springframework.security.core.authority.SimpleGrantedAuthority(
@@ -112,15 +120,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext()
                     .setAuthentication(authentication);
 
-            filterChain.doFilter(request, response);
+            logger.debug(
+                    "Authenticated user with role: {}",
+                    role
+            );
 
         } catch (JwtException | IllegalArgumentException exception) {
 
+            logger.warn(
+                    "JWT validation failed: {}",
+                    exception.getMessage()
+            );
+
             reject(response, "Invalid or expired JWT token");
+            return;
 
         } catch (Exception exception) {
 
             SecurityContextHolder.clearContext();
+
+            logger.error(
+                    "Unexpected error during JWT authentication",
+                    exception
+            );
 
             response.setStatus(
                     HttpServletResponse.SC_INTERNAL_SERVER_ERROR
@@ -131,7 +153,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             response.getWriter().write(
                     "{\"message\":\"Authentication processing failed\"}"
             );
+
+            return;
         }
+
+        // Important: Continue outside the authentication try-catch.
+        filterChain.doFilter(request, response);
     }
 
     private void reject(
@@ -140,7 +167,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         SecurityContextHolder.clearContext();
 
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setStatus(
+                HttpServletResponse.SC_UNAUTHORIZED
+        );
 
         response.setContentType("application/json");
 

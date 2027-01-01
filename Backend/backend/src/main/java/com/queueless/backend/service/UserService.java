@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -42,21 +43,18 @@ public class UserService {
             );
         }
 
-        // Check duplicate College PIN
         if (userRepository.existsByCollegePin(request.getCollegePin())) {
             throw new IllegalArgumentException(
                     "College PIN already registered"
             );
         }
 
-        // Check duplicate Email
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException(
                     "Email already registered"
             );
         }
 
-        // Check duplicate Phone
         String phone = request.getPhoneNumber();
 
         if (phone != null && !phone.isBlank()
@@ -67,18 +65,14 @@ public class UserService {
             );
         }
 
-        // Create User
         User user = new User();
 
         user.setCollegePin(request.getCollegePin());
         user.setFullName(request.getFullName());
         user.setEmail(request.getEmail());
         user.setPhone(phone);
-
-        // Public registration must never assign privileged roles.
         user.setRole(DEFAULT_ROLE);
 
-        // Hash password
         user.setPasswordHash(
                 passwordEncoder.encode(request.getPassword())
         );
@@ -109,14 +103,11 @@ public class UserService {
 
         Optional<User> optionalUser;
 
-        // Login using Email
         if (identifier.contains("@")) {
 
             optionalUser = userRepository.findByEmail(identifier);
 
-        }
-        // Login using College PIN or Phone
-        else if (identifier.matches("\\d{10}")) {
+        } else if (identifier.matches("\\d{10}")) {
 
             optionalUser = userRepository.findByCollegePin(identifier);
 
@@ -124,9 +115,7 @@ public class UserService {
                 optionalUser = userRepository.findByPhone(identifier);
             }
 
-        }
-        // Login using other phone formats
-        else {
+        } else {
 
             optionalUser = userRepository.findByPhone(identifier);
         }
@@ -137,7 +126,6 @@ public class UserService {
                 )
         );
 
-        // Verify password
         if (!passwordEncoder.matches(
                 request.getPassword(),
                 user.getPasswordHash())) {
@@ -148,6 +136,22 @@ public class UserService {
         }
 
         return user;
+    }
+
+    // GET FACULTY MEMBERS BY DEPARTMENT
+    @Transactional(readOnly = true)
+    public List<User> getFacultyByDepartment(Long departmentId) {
+
+        if (departmentId == null || departmentId <= 0) {
+            throw new IllegalArgumentException(
+                    "Valid department ID is required"
+            );
+        }
+
+        return userRepository.findByDepartmentDepartmentIdAndRole(
+                departmentId,
+                "STAFF"
+        );
     }
 
     // GENERATE JWT TOKEN
