@@ -1,7 +1,7 @@
 
 import api from "./api";
 
-// Department response from Spring Boot
+// Department response
 export interface Department {
     departmentId: number;
     departmentName: string;
@@ -9,13 +9,22 @@ export interface Department {
     active: boolean;
 }
 
-// Appointment response from Spring Boot
+// Faculty response
+export interface Faculty {
+    collegePin: string;
+    fullName: string;
+    departmentId: number;
+}
+
+// Appointment response
 export interface Appointment {
     appointmentId: number;
     studentCollegePin: string;
     studentName: string;
     departmentId: number;
     departmentName: string;
+    facultyPin?: string;
+    facultyName?: string;
     appointmentDate: string;
     appointmentTime: string;
     reason: string;
@@ -23,9 +32,10 @@ export interface Appointment {
     createdAt: string;
 }
 
-// Request payload for creating an appointment
+// Appointment creation request
 export interface CreateAppointmentRequest {
     departmentId: number;
+    facultyPin: string;
     appointmentDate: string;
     appointmentTime: string;
     reason: string;
@@ -34,14 +44,22 @@ export interface CreateAppointmentRequest {
 // Fetch active departments
 export const getDepartments = async (): Promise<Department[]> => {
     const response = await api.get<Department[]>("/departments");
-
     return response.data.filter((department) => department.active);
 };
 
-// Fetch appointments belonging to logged-in student
+// Fetch faculty members by department
+export const getFacultyByDepartment = async (
+    departmentId: number
+): Promise<Faculty[]> => {
+    const response = await api.get<Faculty[]>(
+        `/users/department/${departmentId}/faculty`
+    );
+    return response.data;
+};
+
+// Fetch logged-in student's appointments
 export const getMyAppointments = async (): Promise<Appointment[]> => {
     const response = await api.get<Appointment[]>("/appointments/my");
-
     return response.data;
 };
 
@@ -53,7 +71,6 @@ export const createAppointment = async (
         "/appointments",
         appointment
     );
-
     return response.data;
 };
 
@@ -64,6 +81,5 @@ export const cancelAppointment = async (
     const response = await api.patch<Appointment>(
         `/appointments/${appointmentId}/cancel`
     );
-
     return response.data;
 };

@@ -13,27 +13,33 @@ import {
 
 import {
     getDepartments,
+    getFacultyByDepartment,
     getMyAppointments,
     createAppointment,
     cancelAppointment,
     type Department,
+    type Faculty,
     type Appointment,
 } from "../services/appointmentService";
 
 const Appointments = () => {
     const [appointments, setAppointments] = useState<Appointment[]>([]);
     const [departments, setDepartments] = useState<Department[]>([]);
+    const [facultyMembers, setFacultyMembers] = useState<Faculty[]>([]);
 
     const [showModal, setShowModal] = useState(false);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [loadingFaculty, setLoadingFaculty] = useState(false);
     const [cancellingId, setCancellingId] = useState<number | null>(null);
 
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
+    const [facultyError, setFacultyError] = useState("");
 
     const [formData, setFormData] = useState({
         departmentId: "",
+        facultyPin: "",
         reason: "",
         date: "",
         time: "",
@@ -69,6 +75,60 @@ const Appointments = () => {
     useEffect(() => {
         loadData();
     }, []);
+
+    // Load faculty whenever the selected department changes
+    const handleDepartmentChange = async (departmentId: string) => {
+        setFormData((previous) => ({
+            ...previous,
+            departmentId,
+            facultyPin: "",
+        }));
+
+        setFacultyMembers([]);
+        setFacultyError("");
+        setError("");
+
+        if (!departmentId) {
+            return;
+        }
+
+        try {
+            setLoadingFaculty(true);
+
+            const facultyData = await getFacultyByDepartment(
+                Number(departmentId)
+            );
+
+            setFacultyMembers(facultyData);
+
+            if (facultyData.length === 0) {
+                setFacultyError(
+                    "No faculty members are available in this department."
+                );
+            }
+        } catch (err: any) {
+            setFacultyError(
+                err.response?.data?.message ||
+                "Unable to load faculty members. Please try again."
+            );
+        } finally {
+            setLoadingFaculty(false);
+        }
+    };
+
+    // Reset booking form
+    const resetForm = () => {
+        setFormData({
+            departmentId: "",
+            facultyPin: "",
+            reason: "",
+            date: "",
+            time: "",
+        });
+
+        setFacultyMembers([]);
+        setFacultyError("");
+    };
 
     // Filter appointments
     const filteredAppointments = appointments.filter((appointment) => {
@@ -107,6 +167,11 @@ const Appointments = () => {
     const handleBooking = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
+        if (!formData.facultyPin) {
+            setError("Please select a faculty member.");
+            return;
+        }
+
         try {
             setSubmitting(true);
             setError("");
@@ -123,6 +188,7 @@ const Appointments = () => {
 
             const newAppointment = await createAppointment({
                 departmentId: Number(formData.departmentId),
+                facultyPin: formData.facultyPin,
                 appointmentDate: formData.date,
                 appointmentTime: `${formData.time}:00`,
                 reason: formData.reason.trim(),
@@ -133,13 +199,7 @@ const Appointments = () => {
                 ...previous,
             ]);
 
-            setFormData({
-                departmentId: "",
-                reason: "",
-                date: "",
-                time: "",
-            });
-
+            resetForm();
             setShowModal(false);
             setActiveTab("All");
             setSuccess("Appointment booked successfully!");
@@ -242,6 +302,7 @@ const Appointments = () => {
                             onClick={() => {
                                 setError("");
                                 setSuccess("");
+                                resetForm();
                                 setShowModal(true);
                             }}
                             className="w-full sm:w-auto flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-xl text-sm font-semibold transition"
@@ -377,6 +438,12 @@ const Appointments = () => {
                                                     {appointment.departmentName}
                                                 </p>
 
+                                                {appointment.facultyName && (
+                                                    <p className="text-sm text-slate-600 mt-1">
+                                                        Faculty: {appointment.facultyName}
+                                                    </p>
+                                                )}
+
                                                 <div className="flex flex-wrap gap-3 sm:gap-4 mt-3 text-sm text-slate-500">
 
                                                     <span className="flex items-center gap-1.5">
@@ -453,7 +520,7 @@ const Appointments = () => {
                                 </h2>
 
                                 <p className="text-sm text-slate-500 mt-1">
-                                    Choose your department and preferred time.
+                                    Choose your department, faculty and preferred time.
                                 </p>
                             </div>
 
@@ -479,10 +546,7 @@ const Appointments = () => {
                                     required
                                     value={formData.departmentId}
                                     onChange={(e) =>
-                                        setFormData({
-                                            ...formData,
-                                            departmentId: e.target.value,
-                                        })
+                                        handleDepartmentChange(e.target.value)
                                     }
                                     className="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                                 >
@@ -497,6 +561,61 @@ const Appointments = () => {
                                         </option>
                                     ))}
                                 </select>
+                            </div>
+
+                            {/* Faculty */}
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-2">
+                                    Select Faculty
+                                </label>
+
+                                <select
+                                    required
+                                    value={formData.facultyPin}
+                                    disabled={
+                                        !formData.departmentId ||
+                                        loadingFaculty ||
+                                        facultyMembers.length === 0
+                                    }
+                                    onChange={(e) =>
+                                        setFormData({
+                                            ...formData,
+                                            facultyPin: e.target.value,
+                                        })
+                                    }
+                                    className="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:cursor-not-allowed"
+                                >
+                                    <option value="">
+                                        {!formData.departmentId
+                                            ? "Select department first"
+                                            : loadingFaculty
+                                                ? "Loading faculty..."
+                                                : facultyMembers.length === 0
+                                                    ? "No faculty available"
+                                                    : "Select faculty"}
+                                    </option>
+
+                                    {facultyMembers.map((faculty) => (
+                                        <option
+                                            key={faculty.collegePin}
+                                            value={faculty.collegePin}
+                                        >
+                                            {faculty.fullName}
+                                        </option>
+                                    ))}
+                                </select>
+
+                                {facultyError && (
+                                    <p className="text-xs text-red-600 mt-2">
+                                        {facultyError}
+                                    </p>
+                                )}
+
+                                {formData.facultyPin && (
+                                    <p className="text-xs text-green-600 mt-2">
+                                        Faculty selected successfully.
+                                    </p>
+                                )}
                             </div>
 
                             {/* Reason */}
@@ -577,7 +696,11 @@ const Appointments = () => {
                             <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
                                 <button
                                     type="button"
-                                    onClick={() => setShowModal(false)}
+                                    onClick={() => {
+                                        resetForm();
+                                        setShowModal(false);
+                                        setError("");
+                                    }}
                                     disabled={submitting}
                                     className="w-full sm:flex-1 border border-slate-300 text-slate-700 rounded-xl py-3 text-sm font-semibold hover:bg-slate-50 transition"
                                 >
@@ -586,7 +709,12 @@ const Appointments = () => {
 
                                 <button
                                     type="submit"
-                                    disabled={submitting || departments.length === 0}
+                                    disabled={
+                                        submitting ||
+                                        loadingFaculty ||
+                                        departments.length === 0 ||
+                                        !formData.facultyPin
+                                    }
                                     className="w-full sm:flex-1 bg-indigo-600 text-white rounded-xl py-3 text-sm font-semibold hover:bg-indigo-700 transition disabled:opacity-50"
                                 >
                                     {submitting ? "Booking..." : "Confirm Booking"}

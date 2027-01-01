@@ -1,4 +1,3 @@
-
 import api from "./api";
 
 export interface Queue {
@@ -20,23 +19,24 @@ export interface QueueTicket {
   collegePin: string;
 }
 
-// GET ALL QUEUES
+// Get all queues
 export const getQueues = async (): Promise<Queue[]> => {
   const response = await api.get<Queue[]>("/queues");
   return response.data;
 };
 
-// GET WAITING COUNT
+// Get waiting ticket count for a queue
 export const getWaitingCount = async (
   queueId: number
 ): Promise<number> => {
   const response = await api.get<number>(
     `/queue-tickets/queue/${queueId}/waiting-count`
   );
+
   return response.data;
 };
 
-// JOIN QUEUE
+// Join a queue
 export const joinQueue = async (
   queueId: number,
   collegePin: string
@@ -45,14 +45,17 @@ export const joinQueue = async (
     "/queue-tickets",
     null,
     {
-      params: { queueId, collegePin },
+      params: {
+        queueId,
+        collegePin,
+      },
     }
   );
 
   return response.data;
 };
 
-// GET MY TICKETS
+// Get tickets belonging to the logged-in student
 export const getMyTickets = async (): Promise<QueueTicket[]> => {
   const collegePin = localStorage.getItem("collegePin");
 
@@ -67,7 +70,7 @@ export const getMyTickets = async (): Promise<QueueTicket[]> => {
   return response.data;
 };
 
-// CANCEL MY TICKET
+// Cancel a student's ticket
 export const cancelMyTicket = async (
   ticketId: number
 ): Promise<QueueTicket> => {

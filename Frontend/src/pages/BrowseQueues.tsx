@@ -1,21 +1,5 @@
 
 import { useEffect, useState } from "react";
-
-import {
-  Search,
-  Users,
-  Clock,
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  Ticket,
-  X,
-  Loader2,
-} from "lucide-react";
-
-import Sidebar from "../components/Sidebar";
-import Header from "../components/Header";
-
 import {
   getQueues,
   getWaitingCount,
@@ -24,110 +8,85 @@ import {
   type QueueTicket,
 } from "../services/queueService";
 
-import { getDepartments } from "../services/appointmentService";
-
-interface Department {
-  departmentId: number;
-  departmentName: string;
-  description: string;
-  active: boolean;
-}
-
-interface QueueDisplay extends Queue {
-  departmentName: string;
-  waitingCount: number | null;
-}
+type QueueWithCount = Queue & {
+  waitingCount: number;
+};
 
 function BrowseQueues() {
+  const [queues, setQueues] = useState<QueueWithCount[]>([]);
   const [search, setSearch] = useState("");
+  const [selectedQueue, setSelectedQueue] =
+    useState<QueueWithCount | null>(null);
 
-  const [queues, setQueues] = useState<QueueDisplay[]>([]);
+  const [ticket, setTicket] = useState<QueueTicket | null>(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const [selectedQueue, setSelectedQueue] =
-    useState<QueueDisplay | null>(null);
+  // Load queues and waiting counts
+  const loadQueues = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-  const [submitting, setSubmitting] = useState(false);
-  const [ticket, setTicket] = useState<QueueTicket | null>(null);
+      const queueData = await getQueues();
 
-  // LOAD QUEUES AND DEPARTMENTS
-  useEffect(() => {
-    const loadQueues = async () => {
-      try {
-        setLoading(true);
-        setError("");
+      const activeQueues = queueData.filter(
+        (queue) => queue.active
+      );
 
-        const [queueData, departmentData] = await Promise.all([
-          getQueues(),
-          getDepartments(),
-        ]);
-
-        const activeQueues = queueData.filter(
-          (queue) => queue.active
-        );
-
-        const queueDetails = await Promise.all(
-          activeQueues.map(async (queue) => {
-            const department = departmentData.find(
-              (dept: Department) =>
-                dept.departmentId === queue.departmentId
+      const queuesWithCounts = await Promise.all(
+        activeQueues.map(async (queue) => {
+          try {
+            const waitingCount = await getWaitingCount(
+              queue.queueId
             );
-
-            let waitingCount: number | null = null;
-
-            try {
-              waitingCount = await getWaitingCount(queue.queueId);
-            } catch (err) {
-              console.error(
-                `Waiting count failed for queue ${queue.queueId}`,
-                err
-              );
-            }
 
             return {
               ...queue,
-              departmentName:
-                department?.departmentName ?? "Unknown Department",
               waitingCount,
             };
-          })
-        );
+          } catch (err) {
+            console.error(
+              `Waiting count failed for queue ${queue.queueId}:`,
+              err
+            );
 
-        setQueues(queueDetails);
-      } catch (err: any) {
-        console.error("Queue loading error:", err);
+            return {
+              ...queue,
+              waitingCount: 0,
+            };
+          }
+        })
+      );
 
-        setError(
-          err.response?.data?.message ||
-            "Unable to load queues. Please try again."
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
+      setQueues(queuesWithCounts);
+    } catch (err: any) {
+      console.error("Queue loading error:", err);
 
-    loadQueues();
+      setError(
+        err.response?.data?.message ||
+          "Unable to load queues. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadQueues();
   }, []);
 
-  // SEARCH
-  const filteredQueues = queues.filter((queue) => {
-    const searchText = search.toLowerCase();
-
-    return (
-      queue.queueName.toLowerCase().includes(searchText) ||
-      queue.departmentName.toLowerCase().includes(searchText)
-    );
-  });
-
-  // JOIN QUEUE
+  // Join selected queue
   const handleJoinQueue = async () => {
     if (!selectedQueue || submitting) return;
 
     const collegePin = localStorage.getItem("collegePin");
 
     if (!collegePin) {
-      setError("College PIN not found. Please log in again.");
+      setError(
+        "Student information not found. Please log in again."
+      );
       return;
     }
 
@@ -152,12 +111,18 @@ function BrowseQueues() {
         setQueues((previous) =>
           previous.map((queue) =>
             queue.queueId === createdTicket.queueId
-              ? { ...queue, waitingCount: updatedCount }
+              ? {
+                  ...queue,
+                  waitingCount: updatedCount,
+                }
               : queue
           )
         );
       } catch (err) {
-        console.error("Waiting count refresh failed:", err);
+        console.error(
+          "Waiting count refresh failed:",
+          err
+        );
       }
     } catch (err: any) {
       console.error("Join queue error:", err);
@@ -172,292 +137,213 @@ function BrowseQueues() {
     }
   };
 
+  // Search queues
+  const filteredQueues = queues.filter((queue) => {
+    const query = search.toLowerCase();
+
+    return (
+      queue.queueName.toLowerCase().includes(query) ||
+      (queue.description || "").toLowerCase().includes(query)
+    );
+  });
+
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <div className="hidden lg:block">
-        <Sidebar />
-      </div>
+    <div className="min-h-screen bg-slate-50 px-4 py-8 sm:px-8">
+      <div className="mx-auto max-w-6xl">
 
-      <main className="flex-1 min-w-0">
-        <Header />
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-slate-900">
+            Browse Queues
+          </h1>
 
-        <div className="p-4 sm:p-6 lg:p-8">
+          <p className="mt-2 text-slate-600">
+            Select a service queue and join to receive your
+            ticket.
+          </p>
+        </div>
 
-          {/* HEADING */}
-          <div className="mb-8">
-            <h1 className="text-2xl font-bold text-gray-800">
-              Browse Queues
-            </h1>
+        {/* Search */}
+        <div className="mb-6">
+          <input
+            type="text"
+            value={search}
+            onChange={(event) =>
+              setSearch(event.target.value)
+            }
+            placeholder="Search queues..."
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          />
+        </div>
 
-            <p className="text-sm text-gray-500 mt-2">
-              Explore available departments and join a queue.
-            </p>
+        {/* Error */}
+        {error && (
+          <div
+            className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700"
+            role="alert"
+          >
+            {error}
           </div>
+        )}
 
-          {/* SEARCH */}
-          <div className="bg-white border border-gray-200 rounded-xl p-4 mb-8">
-            <div className="flex items-center gap-3 bg-slate-50 border border-gray-200 rounded-lg px-4 py-3">
-              <Search size={19} className="text-gray-400" />
-
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search queues or departments..."
-                className="w-full bg-transparent outline-none text-sm text-gray-700"
-              />
-            </div>
+        {/* Loading */}
+        {loading ? (
+          <div className="py-16 text-center text-slate-500">
+            Loading queues...
           </div>
-
-          {/* ERROR */}
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-4 mb-6 flex justify-between gap-3">
-              <p className="text-sm">{error}</p>
-
-              <button onClick={() => setError("")}>
-                <X size={18} />
-              </button>
-            </div>
-          )}
-
-          {/* QUEUE HEADING */}
-          <div className="mb-5">
-            <h2 className="text-lg font-semibold text-gray-800">
-              Available Queues
+        ) : filteredQueues.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
+            <h2 className="text-lg font-semibold text-slate-800">
+              No queues found
             </h2>
 
-            <p className="text-sm text-gray-500 mt-1">
-              {loading
-                ? "Loading queues..."
-                : `${filteredQueues.length} queues found`}
+            <p className="mt-2 text-slate-500">
+              Try another search or check back later.
             </p>
           </div>
-
-          {/* LOADING */}
-          {loading && (
-            <div className="flex justify-center items-center py-20">
-              <Loader2
-                className="animate-spin text-blue-600"
-                size={32}
-              />
-
-              <span className="ml-3 text-gray-500">
-                Loading queues...
-              </span>
-            </div>
-          )}
-
-          {/* QUEUE CARDS */}
-          {!loading && filteredQueues.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-
-              {filteredQueues.map((queue) => (
-                <div
-                  key={queue.queueId}
-                  className="bg-white border border-gray-200 rounded-xl p-5 hover:shadow-lg hover:border-blue-200 transition"
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="bg-blue-50 text-blue-600 p-3 rounded-xl">
-                      <Building2 size={23} />
-                    </div>
-
-                    <span className="text-xs font-medium px-3 py-1 rounded-full bg-green-100 text-green-700">
-                      Available
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-semibold text-gray-800 mt-5">
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredQueues.map((queue) => (
+              <div
+                key={queue.queueId}
+                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+              >
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <h2 className="text-xl font-semibold text-slate-900">
                     {queue.queueName}
-                  </h3>
+                  </h2>
 
-                  <p className="text-sm text-blue-600 mt-1">
-                    {queue.departmentName}
-                  </p>
-
-                  <p className="text-sm text-gray-500 mt-2 min-h-10">
-                    {queue.description || "No description available."}
-                  </p>
-
-                  <div className="grid grid-cols-2 gap-3 mt-6">
-
-                    <div className="bg-slate-50 rounded-lg p-3">
-                      <div className="flex items-center gap-2 text-gray-500">
-                        <Users size={16} />
-                        <span className="text-xs">Waiting</span>
-                      </div>
-
-                      <p className="text-lg font-bold text-gray-800 mt-2">
-                        {queue.waitingCount ?? "N/A"}
-                      </p>
-                    </div>
-
-                    <div className="bg-slate-50 rounded-lg p-3">
-                      <div className="flex items-center gap-2 text-gray-500">
-                        <Clock size={16} />
-                        <span className="text-xs">Est. Wait</span>
-                      </div>
-
-                      <p className="text-sm font-semibold text-gray-600 mt-2">
-                        Not available
-                      </p>
-                    </div>
-
-                  </div>
-
-                  <button
-                    onClick={() => setSelectedQueue(queue)}
-                    className="w-full mt-5 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-3 rounded-lg transition"
-                  >
-                    Join Queue
-                    <ArrowRight size={17} />
-                  </button>
+                  <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700">
+                    Active
+                  </span>
                 </div>
-              ))}
 
-            </div>
-          )}
+                <p className="mb-5 min-h-12 text-sm text-slate-600">
+                  {queue.description ||
+                    "No description available."}
+                </p>
 
-          {/* EMPTY STATE */}
-          {!loading && filteredQueues.length === 0 && !error && (
-            <div className="bg-white border border-gray-200 rounded-xl p-10 text-center">
-              <Building2
-                size={35}
-                className="mx-auto text-gray-300"
-              />
+                <div className="mb-5 rounded-lg bg-slate-50 p-4">
+                  <p className="text-sm text-slate-500">
+                    Students waiting
+                  </p>
 
-              <h3 className="text-lg font-semibold text-gray-800 mt-4">
-                No queues found
-              </h3>
+                  <p className="mt-1 text-2xl font-bold text-slate-900">
+                    {queue.waitingCount}
+                  </p>
+                </div>
 
-              <p className="text-sm text-gray-500 mt-2">
-                Try another queue or department name.
-              </p>
-            </div>
-          )}
-        </div>
-      </main>
-
-      {/* CONFIRMATION MODAL */}
-      {selectedQueue && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-7 w-full max-w-md shadow-xl">
-
-            <div className="bg-blue-50 text-blue-600 w-14 h-14 rounded-full flex items-center justify-center mx-auto">
-              <CheckCircle2 size={30} />
-            </div>
-
-            <h2 className="text-xl font-bold text-gray-800 text-center mt-5">
-              Join Queue?
-            </h2>
-
-            <p className="text-sm text-gray-500 text-center mt-2">
-              You selected{" "}
-              <strong>{selectedQueue.queueName}</strong>
-              {" "}in {selectedQueue.departmentName}.
-              Do you want to continue?
-            </p>
-
-            <div className="flex gap-3 mt-7">
-              <button
-                disabled={submitting}
-                onClick={() => setSelectedQueue(null)}
-                className="flex-1 border border-gray-200 text-gray-600 font-medium py-3 rounded-lg hover:bg-gray-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                disabled={submitting}
-                onClick={handleJoinQueue}
-                className="flex-1 bg-blue-600 text-white font-medium py-3 rounded-lg hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 size={17} className="animate-spin" />
-                    Joining...
-                  </>
-                ) : (
-                  "Confirm"
-                )}
-              </button>
-            </div>
-
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    setSelectedQueue(queue);
+                  }}
+                  className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700"
+                >
+                  Join Queue
+                </button>
+              </div>
+            ))}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* SUCCESS TICKET MODAL */}
-      {ticket && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-7 w-full max-w-md shadow-xl relative">
+        {/* Join Confirmation Modal */}
+        {selectedQueue && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+            <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+              <h2 className="text-xl font-bold text-slate-900">
+                Confirm Queue
+              </h2>
 
-            <button
-              onClick={() => setTicket(null)}
-              className="absolute right-5 top-5 text-gray-400 hover:text-gray-700"
-            >
-              <X size={20} />
-            </button>
-
-            <div className="bg-green-50 text-green-600 w-14 h-14 rounded-full flex items-center justify-center mx-auto">
-              <CheckCircle2 size={30} />
-            </div>
-
-            <h2 className="text-xl font-bold text-gray-800 text-center mt-5">
-              Successfully Joined!
-            </h2>
-
-            <p className="text-sm text-gray-500 text-center mt-2">
-              Your queue ticket has been generated.
-            </p>
-
-            <div className="bg-slate-50 rounded-xl p-5 mt-6 text-center">
-              <Ticket size={25} className="mx-auto text-blue-600" />
-
-              <p className="text-xs text-gray-500 mt-3">
-                Your Ticket Number
+              <p className="mt-3 text-slate-600">
+                Do you want to join{" "}
+                <strong>{selectedQueue.queueName}</strong>?
               </p>
 
-              <p className="text-2xl font-bold text-blue-600 mt-1">
-                {ticket.ticketNumber}
+              <p className="mt-2 text-sm text-slate-500">
+                Students currently waiting:{" "}
+                {selectedQueue.waitingCount}
               </p>
 
-              <div className="grid grid-cols-2 gap-4 mt-6">
-                <div>
-                  <p className="text-xs text-gray-500">
-                    Queue Position
-                  </p>
+              {error && (
+                <p className="mt-4 text-sm text-red-600">
+                  {error}
+                </p>
+              )}
 
-                  <p className="text-xl font-bold text-gray-800 mt-1">
-                    {ticket.position}
-                  </p>
-                </div>
+              <div className="mt-6 flex gap-3">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setSelectedQueue(null);
+                    setError("");
+                  }}
+                  className="flex-1 rounded-lg border border-slate-300 px-4 py-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
 
-                <div>
-                  <p className="text-xs text-gray-500">
-                    Status
-                  </p>
-
-                  <p className="text-sm font-semibold text-orange-600 mt-2">
-                    {ticket.status}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleJoinQueue()}
+                  className="flex-1 rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {submitting ? "Joining..." : "Confirm"}
+                </button>
               </div>
             </div>
-
-            <p className="text-sm text-gray-600 text-center mt-4">
-              {ticket.queueName}
-            </p>
-
-            <button
-              onClick={() => setTicket(null)}
-              className="w-full mt-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg"
-            >
-              Done
-            </button>
-
           </div>
-        </div>
-      )}
+        )}
+
+        {/* Ticket Success Modal */}
+        {ticket && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+            <div className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-xl">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl text-green-600">
+                ✓
+              </div>
+
+              <h2 className="mt-4 text-2xl font-bold text-slate-900">
+                Queue Joined!
+              </h2>
+
+              <p className="mt-2 text-slate-600">
+                Your ticket has been created successfully.
+              </p>
+
+              <div className="my-6 rounded-xl bg-slate-50 p-5">
+                <p className="text-sm text-slate-500">
+                  Your Ticket Number
+                </p>
+
+                <p className="mt-2 text-3xl font-bold text-blue-600">
+                  {ticket.ticketNumber}
+                </p>
+
+                <p className="mt-3 text-sm text-slate-600">
+                  Position: {ticket.position}
+                </p>
+
+                <p className="mt-1 text-sm text-slate-600">
+                  Status: {ticket.status}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setTicket(null)}
+                className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+
+      </div>
     </div>
   );
 }
